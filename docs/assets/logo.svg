@@ -1,0 +1,12 @@
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+    <rect width="512" height="512" fill="#414141"/>
+    <!-- Epic Shadow -->
+    <path d="M140 120 L512 512 H140 Z" fill="black" opacity="0.4"/>
+    <!-- Logo (#54 Geometry) -->
+    <rect x="140" y="120" width="232" height="60" fill="#ff9800" opacity="0.6"/>
+    <rect x="140" y="226" width="232" height="60" fill="#ff9800" opacity="0.7"/>
+    <rect x="140" y="332" width="232" height="60" fill="#ff9800" opacity="0.8"/>
+    <rect x="140" y="120" width="60" height="272" fill="#ff9800" opacity="0.9"/>
+    <!-- Final Highlight -->
+    <path d="M140 120 L200 180" stroke="white" stroke-width="10" opacity="0.2"/>
+</svg>

@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Rust
+EditorioCore/target/
+
+# Release artifacts
+*.dmg
+*.ipa
+*.xcarchive
+
+# Editors
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Profiling
+*.profraw
+
+# Local signing and secrets
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+.env

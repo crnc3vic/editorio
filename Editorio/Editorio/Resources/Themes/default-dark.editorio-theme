@@ -1,0 +1,32 @@
+/* Editorio Theme: dark */
+/* Author: Editorio */
+/* Version: 1.0 */
+/* Appearance: dark */
+/* Pair: default-light */
+
+:root {
+    /* ── Core Document Colors ── */
+    --bn-background: #26292B;
+    --bn-text: #E6E6E6;
+    --bn-heading: #F2C45C;
+    --bn-link: #66ADE6;
+    --bn-code-bg: #1E2022;
+    --bn-code-text: #E69980;
+    --bn-blockquote: #A6A6A6;
+    --bn-separator: #4D4D4D;
+
+    /* ── UI Chrome Colors ── */
+    --bn-selection-bg: #66ADE64D;
+    --bn-toolbar-bg: #26292B;
+    --bn-sidebar-bg: #1F2124;
+    --bn-minimap-bg: #26292BE6;
+    --bn-line-number-color: #E6E6E659;
+
+    /* ── Syntax Highlighting ── */
+    --bn-syntax-keyword: #C76BD6;
+    --bn-syntax-string: #94C98A;
+    --bn-syntax-comment: #73808C;
+    --bn-syntax-function: #66ADE6;
+    --bn-syntax-type: #F2C45C;
+    --bn-syntax-number: #66ADE6;
+}

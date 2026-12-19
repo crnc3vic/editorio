@@ -1,0 +1,46 @@
+[package]
+name = "editorio-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Lovre Crnčević and Editorio contributors"]
+license = "MIT"
+repository = "https://github.com/crnc3vic/editorio"
+description = "High-performance Rust core for Editorio markdown editor: mmap storage, rope text buffer, pull-parse, tree-sitter highlighting, viewport-scoped rendering"
+
+[lib]
+name = "editorio_core"
+crate-type = ["staticlib", "lib"]
+
+[dependencies]
+# CommonMark + GFM pull/event parser
+pulldown-cmark = { version = "0.12", default-features = false, features = ["simd"] }
+
+# Rope-backed text storage
+ropey = "1.6"
+
+# Read-only memory mapping
+memmap2 = "0.9"
+
+# Lightweight regex for syntax highlighting patterns
+regex-lite = "0.1"
+
+# Byte search utilities
+memchr = "2.7"
+
+# Lazy statics for global state
+lazy_static = "1.5"
+
+[dev-dependencies]
+tempfile = "3"
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "core_bench"
+harness = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+opt-level = 3

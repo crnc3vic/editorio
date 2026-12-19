@@ -1,0 +1,43 @@
+# SwiftLint configuration for Editorio.
+
+excluded:
+  - build/
+  - .build/
+  - DerivedData/
+  - Editorio/build/
+  - .git/
+  - MetalTextEngine/.build/
+  - "**/.build/"
+
+# Disable rules that conflict with AppKit boilerplate or pre-existing patterns.
+disabled_rules:
+  - line_length            # Many AppKit calls naturally exceed 120
+  - file_length            # NSTextView wiring is long but cohesive
+  - type_body_length
+  - function_body_length
+  - cyclomatic_complexity  # Some menu setup is intentionally linear/long
+  - identifier_name        # Existing identifiers (e.g. `bg`) used for brevity
+  - todo                   # TODOs are tracked in GitHub issues
+  - large_tuple
+  - nesting
+
+opt_in_rules:
+  - empty_count
+  - explicit_init
+  - first_where
+  - sorted_imports
+  - toggle_bool
+  - unused_optional_binding
+  - vertical_whitespace_closing_braces
+  - vertical_whitespace_opening_braces
+
+force_unwrapping:
+  severity: warning
+
+force_cast:
+  severity: warning
+
+force_try:
+  severity: warning
+
+reporter: "xcode"

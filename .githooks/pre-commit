@@ -1,0 +1,43 @@
+#!/bin/bash
+# Editorio pre-commit hook — mechanical enforcement of the rules whose
+# violation is always a defect, no judgment required:
+#   1. Size ratchet (CONTRIBUTING.md, "File size limits"): a staged .swift/.rs file over its hard limit
+#      may not grow.
+#   2. Version fields are script-owned: Info.plist version changes are rejected
+#      unless EDITORIO_RELEASE=1 (set by maintainers at release time).
+# Bypass (emergencies only, must be justified in the commit message): git commit --no-verify
+set -uo pipefail
+FAIL=0
+count_lines() { grep -cvE '^[[:space:]]*($|//|#|/\*|\*)' 2>/dev/null || echo 0; }
+cap_for() {
+  case "$1" in
+    *.rs) echo 600 ;;
+    */Views/*|*View.swift|*ViewController.swift) echo 400 ;;
+    *.swift) echo 300 ;;
+    *) echo 0 ;;
+  esac
+}
+
+# 1. Size ratchet on STAGED content
+for f in $(git diff --cached --name-only --diff-filter=ACM -- '*.swift' '*.rs'); do
+  new=$(git show ":$f" | count_lines)
+  old=$(git show HEAD:"$f" 2>/dev/null | count_lines)
+  cap=$(cap_for "$f")
+  if [ "$cap" -gt 0 ] && [ "$new" -gt "$cap" ] && [ "$new" -gt "${old:-0}" ]; then
+    echo "❌ pre-commit: $f is over its Never cap ($cap code lines) and grew ${old:-0} -> $new."
+    echo "   CONTRIBUTING.md (File size limits) ratchet: extract ≥ the added lines in the same change."
+    FAIL=1
+  fi
+done
+
+# 2. Version-field integrity
+PLIST="Editorio/Editorio/Supporting Files/Info.plist"
+if git diff --cached -- "$PLIST" | grep -qE 'CFBundle(Short)?Version'; then
+  if [ "${EDITORIO_RELEASE:-0}" != "1" ]; then
+    echo "❌ pre-commit: Info.plist version fields staged outside a release flow."
+    echo "   Versions are set by maintainers at release time (EDITORIO_RELEASE=1)."
+    FAIL=1
+  fi
+fi
+
+exit $FAIL

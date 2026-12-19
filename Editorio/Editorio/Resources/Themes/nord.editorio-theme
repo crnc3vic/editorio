@@ -1,0 +1,31 @@
+/* Editorio Theme: Nord */
+/* Author: Editorio (based on Arctic Ice Studio's Nord) */
+/* Version: 1.0 */
+/* Appearance: dark */
+
+:root {
+    /* ── Core Document Colors ── */
+    --bn-background: #2E3440;
+    --bn-text: #D8DEE9;
+    --bn-heading: #ECEFF4;
+    --bn-link: #88C0D0;
+    --bn-code-bg: #3B4252;
+    --bn-code-text: #BF616A;
+    --bn-blockquote: #7B88A1;
+    --bn-separator: #4C566A;
+
+    /* ── UI Chrome Colors ── */
+    --bn-selection-bg: #88C0D04D;
+    --bn-toolbar-bg: #2E3440;
+    --bn-sidebar-bg: #272C36;
+    --bn-minimap-bg: #2E3440E6;
+    --bn-line-number-color: #4C566A;
+
+    /* ── Syntax Highlighting ── */
+    --bn-syntax-keyword: #81A1C1;
+    --bn-syntax-string: #A3BE8C;
+    --bn-syntax-comment: #616E88;
+    --bn-syntax-function: #88C0D0;
+    --bn-syntax-type: #EBCB8B;
+    --bn-syntax-number: #B48EAD;
+}

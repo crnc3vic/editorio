@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust core
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        working-directory: EditorioCore
+        run: rustup show && rustup component add rustfmt clippy
+      - name: Format
+        working-directory: EditorioCore
+        run: cargo fmt --check
+      - name: Lint
+        working-directory: EditorioCore
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        working-directory: EditorioCore
+        run: cargo test
+
+  app:
+    name: Build and test app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Rust core
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          ./EditorioCore/build.sh
+      - name: Build and test Editorio
+        env:
+          # Wall-clock performance budgets are skipped on shared runners.
+          TEST_RUNNER_EDITORIO_SKIP_PERF_BUDGETS: "1"
+        run: |
+          xcodebuild -project Editorio/Editorio.xcodeproj -scheme Editorio \
+            -configuration Debug -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO test

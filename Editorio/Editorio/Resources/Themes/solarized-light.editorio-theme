@@ -1,0 +1,32 @@
+/* Editorio Theme: Solarized Light */
+/* Author: Editorio (based on Ethan Schoonover's Solarized) */
+/* Version: 1.0 */
+/* Appearance: light */
+/* Pair: solarized-dark */
+
+:root {
+    /* ── Core Document Colors ── */
+    --bn-background: #FDF6E3;
+    --bn-text: #657B83;
+    --bn-heading: #073642;
+    --bn-link: #268BD2;
+    --bn-code-bg: #EEE8D5;
+    --bn-code-text: #DC322F;
+    --bn-blockquote: #93A1A1;
+    --bn-separator: #EEE8D5;
+
+    /* ── UI Chrome Colors ── */
+    --bn-selection-bg: #268BD24D;
+    --bn-toolbar-bg: #FDF6E3;
+    --bn-sidebar-bg: #EEE8D5;
+    --bn-minimap-bg: #FDF6E3E6;
+    --bn-line-number-color: #93A1A1;
+
+    /* ── Syntax Highlighting ── */
+    --bn-syntax-keyword: #859900;
+    --bn-syntax-string: #2AA198;
+    --bn-syntax-comment: #93A1A1;
+    --bn-syntax-function: #268BD2;
+    --bn-syntax-type: #B58900;
+    --bn-syntax-number: #D33682;
+}
