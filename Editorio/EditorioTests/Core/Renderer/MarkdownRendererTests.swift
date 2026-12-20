@@ -11,6 +11,36 @@ import Cocoa
 
 final class MarkdownRendererTests: XCTestCase {
     
+    // MARK: - NUL Characters (issue #1)
+
+    /// End to end: a document that carries a NUL renders whole, so the
+    /// preview no longer stops where the NUL sits.
+    func test_render_documentWithNullCharacter_rendersTheWholeDocument() {
+        let markdown = """
+        # Null test
+
+        Before the null.
+
+        | Key | Value |
+        | --- | --- |
+        | ARIBACLK\u{0000} | the cell with the null |
+
+        ## After the null
+
+        The last paragraph.
+        """
+        MarkdownParser.clearCache()
+
+        guard let ast = MarkdownParser.parse(markdown) else {
+            return XCTFail("the document did not parse")
+        }
+        let rendered = MarkdownRenderer.render(ast).string
+
+        XCTAssertTrue(rendered.contains("ARIBACLK"), "the text before the null is missing")
+        XCTAssertTrue(rendered.contains("After the null"), "the heading after the null is missing")
+        XCTAssertTrue(rendered.contains("The last paragraph"), "the text after the null is missing")
+    }
+
     // MARK: - Setup & Teardown
     
     override func setUp() {

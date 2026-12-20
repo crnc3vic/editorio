@@ -23,6 +23,54 @@ final class MarkdownParserTests: XCTestCase {
         super.tearDown()
     }
     
+    // MARK: - NUL Characters (issue #1)
+
+    /// A NUL in the source used to end the parse where it stood, so the
+    /// preview rendered only the text before it. Every heading after a NUL
+    /// must be in the AST, on both backends.
+    func test_parse_nullCharacter_keepsTheTextAfterIt() {
+        let markdown = "# First\n\nARIBACLK\u{0000}CODE\n\n# Second\n\nLast paragraph.\n"
+
+        for rust in [true, false] {
+            MarkdownParser.setRustParserEnabledForTesting(rust)
+            MarkdownParser.clearCache()
+            defer { MarkdownParser.resetRustParserFlagForTesting() }
+
+            let backend = rust ? "Rust" : "cmark-gfm"
+            guard let ast = MarkdownParser.parse(markdown) else {
+                return XCTFail("\(backend): a document with a NUL did not parse")
+            }
+            let headings = Self.texts(in: ast, ofType: .heading)
+            XCTAssertTrue(headings.contains { $0.contains("Second") },
+                          "\(backend): the heading after the NUL is missing (headings: \(headings))")
+            XCTAssertTrue(Self.allText(in: ast).contains("Last paragraph"),
+                          "\(backend): the text after the NUL is missing")
+            XCTAssertTrue(Self.allText(in: ast).contains("ARIBACLK"),
+                          "\(backend): the text before the NUL is missing")
+        }
+    }
+
+    /// The replacement keeps the byte count, so every offset the parse
+    /// reports still points at the same place in the editor's own text.
+    func test_nullsAsSpaces_keepsTheByteCount() {
+        let markdown = "a\u{0000}b\u{0000}\u{0000}c"
+        let clean = MarkdownParser.nullsAsSpaces(markdown)
+
+        XCTAssertEqual(clean, "a b  c")
+        XCTAssertEqual(clean.utf8.count, markdown.utf8.count)
+        XCTAssertEqual(clean.count, markdown.count)
+        XCTAssertFalse(clean.utf8.contains(0))
+    }
+
+    /// Every text run of `ast` and its children, flattened.
+    private static func allText(in ast: MarkdownAST) -> String {
+        (ast.content.literal ?? "") + ast.children.map { allText(in: $0) }.joined(separator: " ")
+    }
+
+    private static func texts(in ast: MarkdownAST, ofType type: MarkdownNodeType) -> [String] {
+        (ast.type == type ? [allText(in: ast)] : []) + ast.children.flatMap { texts(in: $0, ofType: type) }
+    }
+
     // MARK: - Basic Document Tests
     
     func test_parse_emptyString_returnsEmptyDocumentAST() {

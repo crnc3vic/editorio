@@ -118,6 +118,13 @@ class MarkdownParser {
     /// - Parameter markdown: The markdown text to parse.
     /// - Returns: The parsed AST, or nil if parsing failed.
     static func parse(_ markdown: String) -> MarkdownAST? {
+        // A NUL (U+0000) in the source used to end the parse where it stood,
+        // so the preview stopped mid-document (issue #1). Parse a copy whose
+        // NULs are spaces instead.
+        if markdown.utf8.contains(0) {
+            return parse(nullsAsSpaces(markdown))
+        }
+
         // Early return for empty content
         guard !markdown.isEmpty else {
             return MarkdownAST(type: .document, content: MarkdownContent(), children: [])
@@ -183,6 +190,22 @@ class MarkdownParser {
         return ast
     }
     
+    /// `markdown` with every NUL (U+0000) replaced by a space.
+    ///
+    /// Both backends read the source as a C string — `CStr::from_ptr` in the
+    /// Rust core, `strlen` for cmark-gfm — so a NUL byte ended the parse at
+    /// that point and the preview rendered only the text before it, while the
+    /// editor still showed the whole document (issue #1).
+    ///
+    /// A space is one UTF-8 byte, exactly like the NUL it replaces, so every
+    /// byte and character offset the parse reports still points at the same
+    /// place in the document's own text: scroll sync, the fence index and the
+    /// anchor map need no shift. Replacing with U+FFFD, which CommonMark asks
+    /// for, would take three bytes and move every offset after it.
+    static func nullsAsSpaces(_ markdown: String) -> String {
+        markdown.replacingOccurrences(of: "\0", with: " ")
+    }
+
     /// Parses markdown asynchronously on a background queue.
     /// - Parameters:
     ///   - markdown: The markdown text to parse.
