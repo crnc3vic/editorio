@@ -59,10 +59,11 @@ See all [screenshots](docs/SCREENSHOTS.md).
 ### Homebrew
 
 ```sh
+brew trust --cask crnc3vic/tap/editorio
 brew install --cask crnc3vic/tap/editorio
 ```
 
-Then `brew upgrade --cask editorio` keeps it current. This build is signed with an Apple Developer ID and notarized by Apple, so it opens without a Gatekeeper warning. It does not update itself: Homebrew does that.
+Homebrew 7 asks you to trust a tap that is not official, so the first line comes once. After that `brew upgrade --cask editorio` keeps the app current. This build is signed with an Apple Developer ID and notarized by Apple, so it opens without a Gatekeeper warning. It does not update itself: Homebrew does that.
 
 ### Mac App Store
 
