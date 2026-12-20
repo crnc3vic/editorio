@@ -9,6 +9,8 @@ Free and open source. No account, no analytics, no subscription.
 
 <a href="https://apps.apple.com/app/editorio/id6759334075"><img src="https://img.shields.io/badge/Download_on_the-Mac_App_Store-0D96F6?style=for-the-badge&logo=apple&logoColor=white" alt="Download on the Mac App Store" height="36"></a>
 &nbsp;
+<a href="https://github.com/crnc3vic/homebrew-tap"><img src="https://img.shields.io/badge/Homebrew-brew_install_editorio-FBB040?style=for-the-badge&logo=homebrew&logoColor=white" alt="Install with Homebrew" height="36"></a>
+&nbsp;
 <a href="https://editorio.crncevic.org"><img src="https://img.shields.io/badge/Website-editorio.crncevic.org-ff9800?style=for-the-badge" alt="Website" height="36"></a>
 
 [![CI](https://github.com/crnc3vic/editorio/actions/workflows/ci.yml/badge.svg)](https://github.com/crnc3vic/editorio/actions/workflows/ci.yml)
@@ -54,9 +56,23 @@ See all [screenshots](docs/SCREENSHOTS.md).
 
 ## Install
 
+### Homebrew
+
+```sh
+brew install --cask crnc3vic/tap/editorio
+```
+
+Then `brew upgrade --cask editorio` keeps it current. This build is signed with an Apple Developer ID and notarized by Apple, so it opens without a Gatekeeper warning. It does not update itself: Homebrew does that.
+
+### Mac App Store
+
 <a href="https://apps.apple.com/app/editorio/id6759334075"><img src="https://img.shields.io/badge/Download_on_the-Mac_App_Store-0D96F6?style=for-the-badge&logo=apple&logoColor=white" alt="Download on the Mac App Store" height="36"></a>
 
-Editorio is free on the [Mac App Store](https://apps.apple.com/app/editorio/id6759334075) and updates automatically. It requires macOS 14 Sonoma or later and runs natively on Apple silicon and Intel Macs.
+Editorio is free on the [Mac App Store](https://apps.apple.com/app/editorio/id6759334075) and updates automatically.
+
+Both channels install the same app at `/Applications/Editorio.app`, so pick one. To move from the Mac App Store to Homebrew, delete the App Store copy first.
+
+Editorio requires macOS 14 Sonoma or later and runs natively on Apple silicon and Intel Macs.
 
 Prefer to build it yourself? See [Build from source](#build-from-source).
 
