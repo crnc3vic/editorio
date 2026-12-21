@@ -12,12 +12,17 @@ extension NSAttributedString.Key {
     static let editorioCode = NSAttributedString.Key("EditorioCode")
     /// The number (`NSNumber`) of a task's checkbox, on the box.
     static let editorioTask = NSAttributedString.Key("EditorioTask")
+    /// The title of a heading, on its first character. `.editorioHeadingAnchor` marks only the top-level ones.
+    static let editorioHeading = NSAttributedString.Key("EditorioHeading")
 }
 
 /// Compared by identity, so two equal code blocks in a row stay two blocks.
 final class CodeSource: NSObject {
     let text: String
     init(_ text: String) { self.text = text }
+
+    /// Without the line break at the end: a pasted command must not run by itself.
+    var copied: String { text.hasSuffix("\n") ? String(text.dropLast()) : text }
 
     /// The indent of a code block.
     static let paragraphStyle: NSParagraphStyle = {

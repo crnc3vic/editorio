@@ -609,17 +609,10 @@ class MarkdownDocument: NSDocument {
         // markdown placeholder pushed by
         // `ContentContainerViewController.applyDocument` — invariant
         // I2.
-        if documentKind.isMarkdown && !isLargeFileMode && !markdownPreviewDisabledForSize && charCount <= 100_000 {
-            parseContentSync()
-        } else if documentKind.isMarkdown && !isLargeFileMode && !markdownPreviewDisabledForSize && charCount > 100_000 {
-            // Large markdown files (between 100 KB and 50 MB): parse
-            // asynchronously so preview is available when the user
-            // switches to preview mode. The async path runs entirely
-            // off the main thread.
-            performAsyncParse()
+        if documentKind.isMarkdown && !isLargeFileMode && !markdownPreviewDisabledForSize {
+            if charCount <= 100_000 { parseContentSync() } else { performAsyncParse() }
         }
-        
-        // Register as file presenter to detect external changes.
+
         registerAsFilePresenter()
         // Baseline for the autosave hash comparison: what we just read IS the
         // on-disk content. Without this the sweep has no reference to detect an

@@ -48,13 +48,9 @@ enum QuoteBar {
             var attributes = attributes
             attributes[.paragraphStyle] = flat
             if lineStart, part != "\n", flat.textBlocks.isEmpty {
-                var mark = attributes
+                // Only the look: a link, a task or a heading begins behind the bar.
+                var mark = attributes.filter { [.font, .paragraphStyle].contains($0.key) }
                 mark[.foregroundColor] = bars.last?.borderColor(for: .minX)
-                mark[.editorioLinkURL] = nil
-                mark[.underlineStyle] = nil
-                mark[.strikethroughStyle] = nil
-                mark[.backgroundColor] = nil
-                mark[.editorioHeadingAnchor] = nil
                 result.append(NSAttributedString(string: "│ ", attributes: mark))
             }
             result.append(NSAttributedString(string: part, attributes: attributes))

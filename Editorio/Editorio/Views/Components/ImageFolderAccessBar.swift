@@ -136,7 +136,7 @@ final class ImageFolderAccessBar: NSView {
 
     /// The one-time folder grant: an open panel preset to `folder`. On a grant
     /// the documents there re-render; `done(true)` follows.
-    static func requestAccess(to folder: String, from window: NSWindow, visible: MarkdownDocument?,
+    static func requestAccess(to folder: String, from window: NSWindow, visible: MarkdownDocument?, message: String? = nil,
                               done: @escaping (Bool) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -144,7 +144,7 @@ final class ImageFolderAccessBar: NSView {
         panel.canCreateDirectories = false
         panel.directoryURL = URL(fileURLWithPath: folder, isDirectory: true)
         panel.prompt = "Allow"
-        panel.message = "To show the images in this document, choose the folder “\((folder as NSString).lastPathComponent)” and click Allow."
+        panel.message = message ?? "To show the images in this document, choose the folder “\((folder as NSString).lastPathComponent)” and click Allow."
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let granted = panel.url else { return done(false) }
             let root = granted.standardizedFileURL.path

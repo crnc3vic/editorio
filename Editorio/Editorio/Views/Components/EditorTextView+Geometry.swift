@@ -53,7 +53,7 @@ extension EditorTextView {
         case 115: moveToBeginningOfDocument(nil)
         case 121: scrollPageDown(nil)
         case 116: scrollPageUp(nil)
-        default: super.keyDown(with: event)
+        default: if previewInteraction?.previewTyped(event) != true { super.keyDown(with: event) }
         }
     }
 

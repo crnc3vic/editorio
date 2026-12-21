@@ -312,7 +312,6 @@ class MarkdownRenderer {
                 let startIndex = result.length
                 result.append(AttributedRuns.overlay([.font: font, .foregroundColor: theme.headingColor,
                                                       .paragraphStyle: paragraphStyle], on: heading))
-                let range = NSRange(location: startIndex, length: heading.length)
                 // Split-sync anchor: tag ONLY the first character, so the
                 // attribute's location is the heading's start offset and the
                 // run cannot be coalesced with a neighbouring heading's.
@@ -326,11 +325,9 @@ class MarkdownRenderer {
                 // two lists differ in length on any document containing one,
                 // and `SplitAnchorMap.paired` would then reject the whole
                 // table and drop the reader back to proportional sync.
-                if depth <= 1 {
-                    result.addAttribute(.editorioHeadingAnchor,
-                                        value: result.attributedSubstring(from: range).string,
-                                        range: NSRange(location: startIndex, length: 1))
-                }
+                let title = heading.string
+                result.addAttributes(depth <= 1 ? [.editorioHeading: title, .editorioHeadingAnchor: title] : [.editorioHeading: title],
+                                     range: NSRange(location: startIndex, length: 1))
             }
             
         case .blockquote, .alert:

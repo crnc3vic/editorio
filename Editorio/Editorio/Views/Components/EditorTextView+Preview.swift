@@ -38,3 +38,22 @@ extension EditorTextView {
         if !sameText || stableGeometry == nil { geometry.contentDidReset(content.string) }
     }
 }
+
+// MARK: - Clicks in a large preview
+
+extension EditorTextView {
+    override func mouseDown(with event: NSEvent) {
+        guard let interaction = previewInteraction else { return super.mouseDown(with: event) }
+        let point = convert(event.locationInWindow, from: nil)
+        if wasPlainClick(event, { super.mouseDown(with: event) }) { interaction.previewClicked(at: point, in: self) }
+    }
+
+    /// `PreviewHover` sets the pointer over a preview.
+    override func mouseMoved(with event: NSEvent) {
+        if previewInteraction == nil { super.mouseMoved(with: event) }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        previewInteraction?.previewMenu(for: event, in: self) ?? super.menu(for: event)
+    }
+}

@@ -153,7 +153,7 @@ extension MarkdownDocument {
     }
 
     /// The window that has this document in a tab.
-    private var hostController: DocumentWindowController? {
+    var hostController: DocumentWindowController? {
         controllers.first { $0.workspace.documents.contains { $0 === self } }
             ?? windowControllers.lazy.compactMap { $0 as? DocumentWindowController }.first
     }

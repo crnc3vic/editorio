@@ -1,0 +1,60 @@
+//
+//  ContentContainerViewController+StartEditing.swift
+//  Editorio
+//
+//  From reading to writing: the preview hands over to the editor at the same place in the text.
+//
+
+import Cocoa
+
+extension ContentContainerViewController {
+    /// Shows the editor with the caret at the place that `selection` marks in the preview, and types `event` there.
+    ///
+    /// The key is typed only when that place was found exactly. Otherwise the caret is near it and nothing is written.
+    func startEditing(at selection: NSRange, typing event: NSEvent?) {
+        guard let source = sourceViewController, let preview = previewViewController?.visibleTextView,
+              let document = source.activeDocument, document.documentKind.isMarkdown,
+              !document.markdownPreviewDisabledForSize, !isAnimatingViewSwitch else { return }
+        let text = document.markdownContent as NSString
+        let place = Self.place(of: selection, in: preview.string as NSString, source: text, guess: { offset in
+            self.toggleScrollAnchors?.sourceOffset(forPreviewOffset: offset)
+                ?? offset * text.length / max(1, (preview.string as NSString).length)
+        })
+        if !isSplitView {
+            startsEditingFromPreview = true
+            toggleSourceView()
+        }
+        guard let editor = source.editableTextView() else { return }
+        editor.window?.makeFirstResponder(editor)
+        source.select([place.range])
+        if let event, place.isExact { editor.keyDown(with: event) }
+    }
+
+    /// The range in the source for a selection in the preview. A selection stays one only when both sides hold
+    /// the same text: typing over `bold` must not take the `**` around it along.
+    static func place(of selection: NSRange, in rendered: NSString, source: NSString,
+                      guess: (Int) -> Int) -> (range: NSRange, isExact: Bool) {
+        func offset(_ position: Int) -> Int? {
+            PreviewSourceLocator.offset(of: position, in: rendered, source: source, guess: guess(position))
+        }
+        guard let start = offset(selection.location) else {
+            let near = min(max(0, guess(selection.location)), source.length)
+            return (NSRange(location: source.lineRange(for: NSRange(location: near, length: 0)).location, length: 0), false)
+        }
+        if selection.length > 0, let end = offset(NSMaxRange(selection)), end - start == selection.length,
+           source.substring(with: NSRange(location: start, length: end - start)) == rendered.substring(with: selection) {
+            return (NSRange(location: start, length: end - start), true)
+        }
+        return (NSRange(location: start, length: 0), true)
+    }
+
+    /// Ticks or clears a task from the preview.
+    func toggleTask(_ number: Int, isChecked: Bool) {
+        guard let source = sourceViewController, let document = source.activeDocument,
+              let change = TaskToggle.change(in: document.markdownContent, task: number, isChecked: isChecked),
+              source.replaceAsUser(change.range, with: change.text) else {
+            NSSound.beep()
+            return
+        }
+    }
+}

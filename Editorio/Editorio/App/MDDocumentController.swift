@@ -161,10 +161,9 @@ class MDDocumentController: NSDocumentController {
     /// window, then any DocumentWindowController in `NSApp.windows`.
     /// Phase 9 of the in-window-tabs refactor.
     private func activeWorkspace() -> WorkspaceController? {
-        let candidate = NSApp.keyWindow
-            ?? NSApp.mainWindow
-            ?? NSApp.windows.first(where: { $0.windowController is DocumentWindowController })
-        return (candidate?.windowController as? DocumentWindowController)?.workspace
+        // A panel or a sheet can be the key window; it has no workspace, the window under it does.
+        ([NSApp.keyWindow, NSApp.keyWindow?.sheetParent, NSApp.mainWindow] + NSApp.orderedWindows)
+            .lazy.compactMap { ($0?.windowController as? DocumentWindowController)?.workspace }.first
     }
 
     /// Opens a document. Phase 9: when an active workspace exists,
