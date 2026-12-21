@@ -48,7 +48,7 @@ It is built with AppKit and a Rust core, so it starts instantly, scrolls smoothl
 - **Code editing:** syntax highlighting, line numbers, comment toggling, bracket pairing, select next occurrence
 - **Huge files:** a memory-mapped editor and Rust core open multi-hundred-megabyte files without freezing
 - **Navigation:** minimap, tabs, folder sidebar, Quick Open, command palette, folder search, Go to Line
-- **Themes:** light and dark, plus Nord, Dracula, Solarized, Gruvbox, One Dark, Monokai and GitHub Light
+- **Themes:** light and dark, plus Velvet, Nord, Dracula, Solarized, Gruvbox, One Dark, Monokai and GitHub Light
 - **Never lose work:** autosave, session restore and crash recovery
 - **Private by design:** no account, no tracking, no analytics
 

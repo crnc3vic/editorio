@@ -51,4 +51,5 @@ The built-in themes use color palettes from these projects:
 | Gruvbox Light and Dark | [gruvbox](https://github.com/morhetz/gruvbox) by Pavel Pertsev | MIT |
 | One Dark | [Atom One Dark](https://github.com/atom/atom/tree/master/packages/one-dark-syntax) by GitHub | MIT |
 | GitHub Light | [GitHub Primer](https://primer.style) by GitHub | MIT |
+| Velvet Dark and Light | [Catppuccin](https://github.com/catppuccin/catppuccin), Copyright (c) 2021 Catppuccin | MIT |
 | Monokai | [Monokai](https://monokai.pro) color scheme by Wimer Hazenberg | Colors used with credit |

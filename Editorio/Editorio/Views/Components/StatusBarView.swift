@@ -181,6 +181,7 @@ class StatusBarView: NSView {
         let label = NSTextField(labelWithString: text)
         label.translatesAutoresizingMaskIntoConstraints = false
         label.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+        label.textColor = labelColor
         label.isEditable = false
         label.isBordered = false
         label.drawsBackground = false
@@ -207,6 +208,8 @@ class StatusBarView: NSView {
         return divider
     }
     
+    private var labelColor: NSColor { ThemeManager.shared.currentTheme.textColor.withAlphaComponent(0.7) }
+
     private var dividerColor: NSColor {
         ThemeManager.shared.currentTheme.textColor.withAlphaComponent(0.2)
     }
@@ -487,10 +490,9 @@ class StatusBarView: NSView {
         layer?.backgroundColor = theme.sidebarBackgroundColor.cgColor
         topBorder.layer?.backgroundColor = theme.separatorColor.cgColor
         
-        let labelColor = theme.textColor.withAlphaComponent(0.7)
         let allLabels: [NSTextField?] = [
             lineLabel, sizeRestrictionLabel, selectionLabel, indentLabel, eolLabel,
-            encodingLabel, documentTypeLabel, zoomPercentLabel
+            encodingLabel, documentTypeLabel, pluginLabel, zoomPercentLabel
         ]
         for label in allLabels {
             label?.textColor = labelColor
