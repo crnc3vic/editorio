@@ -229,7 +229,7 @@ final class MarkdownRendererTests: XCTestCase {
         
         // Then
         XCTAssertTrue(result.string.contains("Quote text"))
-        XCTAssertTrue(result.string.contains("│"), "Should have blockquote indicator")
+        XCTAssertEqual((result.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.count, 1, "Should have a bar beside it")
     }
     
     // MARK: - List Tests

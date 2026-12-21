@@ -214,12 +214,12 @@ class MarkdownRenderer {
         // Create result string (capacity estimation removed - NSMutableString doesn't support reserveCapacity)
         var result = NSMutableAttributedString()
         
-        renderNode(ast, to: result, context: RenderContext(softBreakAsLineBreak: softBreakAsLineBreak), depth: 0)
+        renderNode(PreviewTree.prepared(ast), to: result, context: RenderContext(softBreakAsLineBreak: softBreakAsLineBreak), depth: 0)
 
         // `:shortcode:` → emoji glyphs (files from earlier versions; UX-12).
         EmojiShortcodeMap.replaceShortcodesPreservingAttributes(in: result)
         // Large-file preview is TextKit 2, which cannot lay out NSTextTable (#66).
-        if PreviewTextBackend.usesTextKit2(for: result) { result = TextKit2TableLayout.applying(to: result) }
+        if PreviewTextBackend.usesTextKit2(for: result) { result = TextKit2TableLayout.applying(to: QuoteBar.asCharacters(in: result)) }
 
         // Cache the result
         let cachedRender = CachedRender(
@@ -333,32 +333,10 @@ class MarkdownRenderer {
                 }
             }
             
-        case .blockquote:
-            if !context.isFirstParagraph {
-                result.append(NSAttributedString(string: "\n\n"))
-            }
-            context.isFirstParagraph = false
-            context.inBlockquote = true
-            
-            let paragraphStyle = cachedParagraphStyle(
-                lineSpacing: (lineSpacing - 1.0) * baseFontSize,
-                headIndent: 20,
-                firstLineHeadIndent: 20
-            )
-            
-            let startIndex = result.length
-            result.append(NSAttributedString(string: "│ ", attributes: [
-                .foregroundColor: theme.blockquoteColor,
-                .font: cachedFont(size: baseFontSize)
-            ]))
-            
-            context.isFirstParagraph = true
-            renderChildren(node.children, to: result, context: context, depth: depth)
-            
-            if result.length > startIndex {
-                result.addAttribute(.foregroundColor, value: theme.blockquoteColor, range: NSRange(location: startIndex, length: result.length - startIndex))
-            }
-            
+        case .blockquote, .alert:
+            result.append(NSAttributedString(string: context.isFirstParagraph ? "" : "\n\n"))
+            result.append(quote(node, context: context, depth: depth))
+
         case .list:
             if !context.isFirstParagraph && context.listDepth == 0 {
                 result.append(NSAttributedString(string: "\n"))
@@ -422,30 +400,13 @@ class MarkdownRenderer {
             let language = node.content.info?.isEmpty == false ? node.content.info : nil
             let font = cachedFont(size: baseFontSize - 1, monospace: true)
             
-            let codeStyle = NSMutableParagraphStyle()
-            codeStyle.lineSpacing = 3
-            codeStyle.headIndent = 16
-            codeStyle.firstLineHeadIndent = 16
-            codeStyle.tailIndent = -16
-            // NOTE: `\n` inside the highlighted code starts a NEW paragraph
-            // in NSAttributedString/CoreText terms. With non-zero
-            // `paragraphSpacing` / `paragraphSpacingBefore`, AppKit inserted
-            // a 12pt blank line between every two source lines of the
-            // code block (e.g. each `let foo = …` line gained an empty
-            // line above and below it in the preview). Outer spacing
-            // around the whole code block is already provided by the
-            // 0.3×-font spacer lines that bracket the block (below) plus
-            // the `\n\n` separators emitted between sibling block-level
-            // children. Keep these zeroed; rely on `lineSpacing` for the
-            // tight inter-line breathing room within the block.
-            codeStyle.paragraphSpacingBefore = 0
-            codeStyle.paragraphSpacing = 0
-            
+            let codeStyle = CodeSource.paragraphStyle
+
             // Top spacing
-            result.append(NSAttributedString(string: "\n", attributes: [
-                .font: cachedFont(size: baseFontSize * 0.3),
-                .backgroundColor: theme.codeBackgroundColor
-            ]))
+            let spacer = NSAttributedString(string: "\n", attributes: [
+                .font: cachedFont(size: baseFontSize * 0.3), .backgroundColor: theme.codeBackgroundColor
+            ])
+            result.append(spacer)
             
             // Try syntax highlighting via SyntaxHighlighter
             let highlighted = syntaxHighlighter.highlight(code, language: language)
@@ -457,13 +418,11 @@ class MarkdownRenderer {
             codeString.addAttribute(.backgroundColor, value: theme.codeBackgroundColor, range: fullRange)
             codeString.addAttribute(.paragraphStyle, value: codeStyle, range: fullRange)
             
+            codeString.addAttribute(.editorioCode, value: CodeSource(code), range: fullRange)
             result.append(codeString)
             
             // Bottom spacing
-            result.append(NSAttributedString(string: "\n", attributes: [
-                .font: cachedFont(size: baseFontSize * 0.3),
-                .backgroundColor: theme.codeBackgroundColor
-            ]))
+            result.append(spacer)
             
         case .thematicBreak:
             if !context.isFirstParagraph {
@@ -548,7 +507,8 @@ class MarkdownRenderer {
         case .image:
             // Placeholder link; `InlineImages.apply` swaps in the picture per document folder.
             let url = node.content.url ?? ""
-            result.append(InlineImages.placeholder(url: url, title: node.content.title ?? url,
+            let title = [node.content.title, node.plainText, url].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+            result.append(InlineImages.placeholder(url: url, title: title,
                                                    font: cachedFont(size: baseFontSize), color: theme.linkColor))
             
         case .table:
@@ -568,8 +528,7 @@ class MarkdownRenderer {
             break
             
         case .htmlBlock, .htmlInline:
-            // Strip HTML for safety in MVP
-            break
+            break  // `PreviewTree` has turned what can be shown into other nodes
             
         case .taskListItem:
             let baseIndent: CGFloat = 24
@@ -578,6 +537,7 @@ class MarkdownRenderer {
             
             let isChecked = node.content.isChecked ?? false
             let checkbox = isChecked ? "☑  " : "☐  "
+            let number = node.content.taskNumber.map { NSNumber(value: $0) }
             
             let taskListStyle = NSMutableParagraphStyle()
             taskListStyle.lineSpacing = (lineSpacing - 1.0) * baseFontSize
@@ -592,7 +552,7 @@ class MarkdownRenderer {
             result.append(NSAttributedString(string: checkbox, attributes: [
                 .font: cachedFont(size: baseFontSize),
                 .foregroundColor: theme.textColor.withAlphaComponent(0.6)
-            ]))
+            ].merging(number.map { [.editorioTask: $0] } ?? [:]) { $1 }))
             
             context.isFirstParagraph = true
             renderChildren(node.children, to: result, context: context, depth: depth)
@@ -686,6 +646,32 @@ class MarkdownRenderer {
         return cells
     }
     
+    // MARK: - Quotes and alerts
+
+    private static func quote(_ node: MarkdownAST, context: RenderContext, depth: Int) -> NSAttributedString {
+        var context = context
+        context.isFirstParagraph = true
+        context.listDepth = 0
+        let content = NSMutableAttributedString()
+        guard let alert = node.content.info.flatMap(Alert.init) else {
+            context.inBlockquote = true
+            renderChildren(node.children, to: content, context: context, depth: depth)
+            if content.string.hasPrefix("\n") { content.deleteCharacters(in: NSRange(location: 0, length: 1)) }
+            return QuoteBar.applied(to: content, color: theme.blockquoteColor.withAlphaComponent(0.45))
+        }
+        context.inBlockquote = false
+        let color = alert.color(onDark: theme.backgroundColor.isDark)
+        content.append(NSAttributedString(string: "\(alert.symbol) \(node.content.title ?? "")", attributes: [
+            .font: cachedFont(size: baseFontSize, bold: true), .foregroundColor: color,
+            .paragraphStyle: cachedParagraphStyle(lineSpacing: (lineSpacing - 1.0) * baseFontSize)
+        ]))
+        if let first = node.children.first {
+            content.append(NSAttributedString(string: first.type == .list ? "" : "\n"))
+            renderChildren(node.children, to: content, context: context, depth: depth)
+        }
+        return QuoteBar.applied(to: content, color: color)
+    }
+
     // MARK: - Helpers
     
     private static func headingFontSize(for level: Int) -> CGFloat {

@@ -74,7 +74,8 @@ enum MarkdownHeadingScan {
     static func headings(in text: NSString) -> [SplitAnchorMap.Candidate] {
         let length = text.length
         var candidates: [SplitAnchorMap.Candidate] = []
-        var lineStart = 0
+        // Settings at the top may hold `# comments`, which are no headings.
+        var lineStart = FrontMatter.length(in: text)
         /// The fence marker character (` or ~) we are currently inside,
         /// plus its run length. CommonMark requires the closing fence to
         /// use the same character and be at least as long, so tracking
