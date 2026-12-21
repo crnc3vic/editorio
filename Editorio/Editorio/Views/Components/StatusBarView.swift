@@ -36,6 +36,7 @@ class StatusBarView: NSView {
     // MARK: - Subviews
     
     private var lineLabel: NSTextField!
+    private var positionText = "Ln 1, Col 1"
     private var selectionLabel: NSTextField?
     private var indentLabel: NSTextField?
     private var eolLabel: NSTextField?
@@ -109,7 +110,7 @@ class StatusBarView: NSView {
         addSubview(rightStack)
         
         // Build the line label (always present, never truncated).
-        lineLabel = makeLabel("Ln 1, Col 1")
+        lineLabel = makeLabel(positionText)
         // Line label is the always-on left anchor — keep its compression
         // resistance high so other segments yield first.
         lineLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -241,12 +242,18 @@ class StatusBarView: NSView {
     
     /// Updates the line number (column unchanged at 1).
     func updateLineNumber(_ line: Int) {
-        lineLabel.stringValue = "Ln \(line)"
+        setPosition("Ln \(line)")
     }
     
     /// Updates the line + column display.
     func updateLineColumn(line: Int, column: Int) {
-        lineLabel.stringValue = "Ln \(line), Col \(column)"
+        setPosition("Ln \(line), Col \(column)")
+    }
+
+    /// A caret move during a flash message shows once the message has left.
+    private func setPosition(_ text: String) {
+        positionText = text
+        if flashTimer == nil { lineLabel.stringValue = text }
     }
     
     /// Updates (or creates / removes) the selection segment.
@@ -377,6 +384,14 @@ class StatusBarView: NSView {
     }
 
     private var sizeRestrictionLabel: NSTextField?
+
+    /// What the plugins want to show.
+    func updatePluginStatus(_ texts: [String]) {
+        updateOptionalSegment(&pluginLabel, text: texts.joined(separator: "  ·  "),
+                              insertAfter: sizeRestrictionLabel ?? selectionLabel ?? lineLabel, tooltip: "Shown by a plugin")
+    }
+
+    private var pluginLabel: NSTextField?
     
     /// Removes the segment associated with `label` from the stack and from
     /// the divider list.
@@ -445,11 +460,10 @@ class StatusBarView: NSView {
     /// `duration` seconds.
     func showFlashMessage(_ message: String, duration: TimeInterval = 2.0) {
         flashTimer?.invalidate()
-        let originalText = lineLabel.stringValue
         lineLabel.stringValue = message
         flashTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
-            self?.lineLabel.stringValue = originalText
             self?.flashTimer = nil
+            self?.lineLabel.stringValue = self?.positionText ?? ""
         }
     }
     

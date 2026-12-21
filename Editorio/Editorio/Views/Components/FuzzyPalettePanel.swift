@@ -19,6 +19,8 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
     private let tableView = NSTableView()
 
     private var allItems: [PaletteItem] = []
+    /// Called once when the panel closes without a choice.
+    private var onCancel: (() -> Void)?
     private var filtered: [(item: PaletteItem, match: FuzzyMatch)] = []
 
     convenience init() {
@@ -98,7 +100,9 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
     }
 
     /// Configure and show the panel.
-    func show(title: String, placeholder: String, items: [PaletteItem], over window: NSWindow?) {
+    func show(title: String, placeholder: String, items: [PaletteItem], over window: NSWindow?,
+              onCancel: (() -> Void)? = nil) {
+        self.onCancel = onCancel
         self.titleLabel.stringValue = title
         self.searchField.placeholderString = placeholder
         self.searchField.stringValue = ""
@@ -127,6 +131,8 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
     }
 
     private func dismiss() {
+        onCancel?()
+        onCancel = nil
         if let parent = sheetParent {
             parent.endSheet(self)
         } else {
@@ -138,6 +144,7 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
         let index = tableView.selectedRow
         guard index >= 0, index < filtered.count else { return }
         let item = filtered[index].item
+        onCancel = nil
         dismiss()
         DispatchQueue.main.async {
             item.action?()

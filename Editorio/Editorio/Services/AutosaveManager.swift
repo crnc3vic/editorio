@@ -256,7 +256,7 @@ final class AutosaveManager {
     private func writeSynchronously(_ document: MarkdownDocument) {
         guard !AppEnvironment.isRunningPerfHarness,
               let url = document.fileURL, let typeName = document.fileType,
-              FileManager.default.fileExists(atPath: url.path) else { return }
+              FileManager.default.fileExists(atPath: url.path), !document.hasUnseenDiskVersion else { return }
         do {
             try document.writeSafely(to: url, ofType: typeName, for: .saveOperation)
             document.updateChangeCount(.changeCleared)
@@ -298,6 +298,7 @@ final class AutosaveManager {
         // save pipeline (file presenter suppression, etc.) is honoured.
         guard let url = document.fileURL, let typeName = document.fileType,
               FileManager.default.fileExists(atPath: url.path) else { return }  // never recreate a deleted file
+        guard !document.hasUnseenDiskVersion else { return document.checkDisk() }  // nor overwrite a new version
 
         document.save(to: url, ofType: typeName, for: .saveOperation) { [weak document] error in
             guard error == nil, let document = document else { return }

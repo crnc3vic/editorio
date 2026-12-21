@@ -27,12 +27,6 @@ extension MarkdownDocument {
 extension Notification.Name {
     static let documentContentDidChange = Notification.Name("EditorioTextDocumentContentDidChange")
 
-    /// Posted after a document silently reloads from disk due to an
-    /// external change. `userInfo["content"]` carries the new text.
-    /// Consumers (e.g. source view controller, status bar) should
-    /// refresh their display.
-    static let documentDidReloadFromDisk = Notification.Name("EditorioDocumentDidReloadFromDisk")
-
     /// Posted by `MarkdownDocument.apply(_:)` immediately after the
     /// document's `markdownContent` and `lineIndex` have been updated.
     /// `userInfo["changedLines"]` carries a `Range<Int>` of 0-indexed line
@@ -280,7 +274,7 @@ class MarkdownDocument: NSDocument {
     var appliedHighlightState: AppliedHighlightState?
     
     /// The encoding used when reading the file.
-    private var fileEncoding: String.Encoding = .utf8
+    var fileEncoding: String.Encoding = .utf8
     
     /// Detected line ending of the loaded file (default LF for new docs).
     private(set) var lineEnding: LineEnding = .lf
@@ -305,7 +299,7 @@ class MarkdownDocument: NSDocument {
     /// data blob) at open time. Used by the bottom banner to display
     /// the exact restriction reason. Defaults to 0 for untitled
     /// documents.
-    private(set) var fileByteSize: Int = 0
+    var fileByteSize: Int = 0
     
     /// Debounce timer for parsing.
     private var parseDebounceTimer: Timer?
@@ -513,6 +507,7 @@ class MarkdownDocument: NSDocument {
         // contents but skip markdown parsing + highlight pipelines that scale
         // poorly. The text view still renders via NSTextView.
         isLargeFileMode = fileSize > largeFileThreshold
+        memoryMappedFile = nil  // a reload may find a small file
 
         // **Bug 3 fix (2026-05-21):** Markdown documents above the
         // 10 MB ceiling are source-only — preview is hidden, no
@@ -675,33 +670,6 @@ class MarkdownDocument: NSDocument {
         }
     }
     
-    // MARK: - Edited-state notifications
-
-    /// Override to broadcast NSDocument's edited-state transitions
-    /// (typing → dirty, save → clean) to observers that care about
-    /// the *dot in the tab pill*, not the underlying content. Posts
-    /// `.documentEditedStateDidChange` AFTER `super` has applied the
-    /// change so observers always see the new `isDocumentEdited`
-    /// value. Fixes the "dirty dot doesn't clear on Cmd+S until
-    /// focus changes" regression.
-    override func updateChangeCount(_ change: NSDocument.ChangeType) {
-        super.updateChangeCount(change)
-        CrashRecoveryManager.shared.documentEditedStateDidChange(self)  // N6
-        NotificationCenter.default.post(name: .documentEditedStateDidChange, object: self)
-    }
-
-    /// Token-based variant. NSDocument's modern save / autosave
-    /// pipeline clears the edited flag through this method (the
-    /// completion of a save operation calls back with the token it
-    /// stashed in `data(ofType:)`). Without overriding here as well,
-    /// the simple `updateChangeCount(_:)` override above is bypassed
-    /// on the standard Cmd+S path.
-    override func updateChangeCount(withToken changeCountToken: Any,
-                                    for saveOperation: NSDocument.SaveOperationType) {
-        super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
-        NotificationCenter.default.post(name: .documentEditedStateDidChange, object: self)
-    }
-
     // MARK: - Writing
 
     /// Hermetic-test guard for the AppleScript perf harness. Under
@@ -851,8 +819,7 @@ class MarkdownDocument: NSDocument {
         try data.write(to: url, options: .atomic)
         
         // Update the stored modification date after successful write.
-        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-        lastKnownModificationDate = attrs?[.modificationDate] as? Date
+        lastKnownDiskStamp = DiskStamp(of: url)
         
         #if DEBUG
         NSLog("[SAVE] write(to:ofType:) - write SUCCEEDED")
@@ -1552,9 +1519,11 @@ class MarkdownDocument: NSDocument {
     /// never `dispatch_sync` onto a queue they don't own.
     private(set) var filePresenterOperationQueue: OperationQueue = .main
 
-    /// Modification date of the file at last read or save. Used to
-    /// detect external changes in `presentedItemDidChange()`.
-    var lastKnownModificationDate: Date?
+    /// The version of the file at the last read or save, for `checkDisk()`.
+    var lastKnownDiskStamp: DiskStamp?
+    var isMissingOnDisk = false
+    var isAskingAboutDisk = false
+    private var fileWatcher: FileWatcher?
 
     /// Guard against re-entrant reload when we ourselves trigger a
     /// save (which fires `presentedItemDidChange` back at us).
@@ -1899,38 +1868,8 @@ extension MarkdownDocument {
     
     // MARK: - File Presenter Callbacks
     
-    /// Called by the file coordination system when another process
-    /// modifies the presented file on disk.
-    override func presentedItemDidChange() {
-        // Ignore changes triggered by our own save operations.
-        guard !isPerformingInternalSave else { return }
-        
-        guard let url = fileURL else { return }
-        
-        // Read the current modification date from disk.
-        let currentModDate: Date?
-        do {
-            let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
-            currentModDate = attrs[.modificationDate] as? Date
-        } catch {
-            // File may have been deleted — handled by
-            // accommodatePresentedItemDeletion.
-            return
-        }
-        
-        // Compare against our last known modification date.
-        // If they match, this is a spurious notification (common on APFS).
-        if let known = lastKnownModificationDate,
-           let current = currentModDate,
-           known == current {
-            return
-        }
-        
-        // Dispatch resolution to the main thread.
-        DispatchQueue.main.async { [weak self] in
-            self?.handleExternalFileChange()
-        }
-    }
+    /// Called when another process that coordinates its writes changes the file.
+    override func presentedItemDidChange() { checkDisk() }
     
     /// Called when the file is moved or renamed on disk.
     override func presentedItemDidMove(to newURL: URL) {
@@ -1953,10 +1892,7 @@ extension MarkdownDocument {
         // Allow the deletion to proceed immediately.
         completionHandler(nil)
         
-        // Then notify the user on the main thread.
-        DispatchQueue.main.async { [weak self] in
-            self?.handleExternalFileDeletion()
-        }
+        // The file may be replaced rather than deleted; `fileWatcher` waits and tells.
     }
     
     // MARK: - Registration Lifecycle
@@ -1965,10 +1901,9 @@ extension MarkdownDocument {
     /// successful file read and after Save As changes the URL.
     func registerAsFilePresenter() {
         guard fileURL != nil else { return }
-        // Store the modification date at registration time.
         if let url = fileURL {
-            let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-            lastKnownModificationDate = attrs?[.modificationDate] as? Date
+            lastKnownDiskStamp = DiskStamp(of: url)
+            fileWatcher = FileWatcher(url: url) { [weak self] in self?.checkDisk() }
         }
         NSFileCoordinator.addFilePresenter(self)
         hasUnregisteredFilePresenter = false
@@ -1983,6 +1918,7 @@ extension MarkdownDocument {
     func unregisterAsFilePresenter() {
         guard !hasUnregisteredFilePresenter else { return }
         hasUnregisteredFilePresenter = true
+        fileWatcher = nil
         NSFileCoordinator.removeFilePresenter(self)
     }
 }

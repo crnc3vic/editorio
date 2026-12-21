@@ -139,6 +139,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // --- Start autosave + crash recovery managers ---
         AutosaveManager.shared.start()
         CrashRecoveryManager.shared.start()
+        PluginEvents.shared.start()
         
         // Updates are handled by the Mac App Store — no custom update checker needed.
         

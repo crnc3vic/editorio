@@ -2,164 +2,172 @@
 //  MarkdownDocument+ExternalChanges.swift
 //  Editorio
 //
-//  Extracted from MarkdownDocument.swift on 2026-08-24 (CONTRIBUTING.md, "File size limits" ratchet —
-//  that file is grandfathered at 911 code lines and may not grow, and the UX-03
-//  close-path flush had to add to it).
+//  "The file changed under us, now what?"
 //
-//  Clean seam: everything here answers one question — "the file changed under
-//  us, now what?" It is reached only from the three `NSFilePresenter` callbacks
-//  (`presentedItemDidChange`, `presentedItemDidMove`,
-//  `accommodatePresentedItemDeletion`), touches only `fileURL`, `fileType`,
-//  `lastKnownModificationDate` and `markdownContent`, and owns the two alerts
-//  plus the reload. Nothing on the open / edit / save hot paths calls into it.
-//
-//  Pure code motion. The only behavioural change in this commit lives in
-//  `MarkdownDocument.close()`.
+//  Three promises:
+//   - A version on disk that the person has not seen is never overwritten by autosave.
+//   - Text that the person typed is never replaced without a question.
+//   - Everything else reloads by itself and keeps the caret, the scroll position and undo.
 //
 
 import Cocoa
 
+/// What tells one version of a file from the next.
+struct DiskStamp: Equatable {
+    let modified: Date
+    let size: Int
+
+    init?(of url: URL) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        self.modified = modified
+        size = attributes[.size] as? Int ?? 0
+    }
+}
+
+/// The question when both the file and the text in the window are new. Tests put their own here.
+enum DiskConflict {
+    static var ask: (MarkdownDocument, NSWindow, @escaping (_ reload: Bool) -> Void) -> Void = { document, window, answer in
+        let alert = NSAlert()
+        alert.messageText = "“\(document.fileDisplayName)” Changed on Disk"
+        alert.informativeText = "Another app changed the file, and you have changes that are not saved. Which version do you want to keep?"
+        alert.addButton(withTitle: "Keep My Version")
+        alert.addButton(withTitle: "Use the Version on Disk")
+        alert.beginSheetModal(for: window) { answer($0 == .alertSecondButtonReturn) }
+    }
+}
+
 extension MarkdownDocument {
 
-    // MARK: - External Change Resolution
+    /// True when the file has a version that this document has not taken in.
+    var hasUnseenDiskVersion: Bool {
+        guard let url = fileURL, let stamp = DiskStamp(of: url) else { return false }
+        return stamp != lastKnownDiskStamp
+    }
 
-    /// Handles a detected external file modification. Runs on main thread.
-    func handleExternalFileChange() {
-        guard let url = fileURL else { return }
+    /// The text in the window and the file agree from here on, or the person decided that they need not.
+    func rememberDiskStamp() {
+        lastKnownDiskStamp = fileURL.flatMap(DiskStamp.init)
+        // NSDocument compares this on each save and would warn about the version we just took in.
+        if let modified = lastKnownDiskStamp?.modified { fileModificationDate = modified }
+    }
 
-        // Verify the file still exists (could have been deleted between
-        // the notification and this handler running).
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            handleExternalFileDeletion()
-            return
-        }
+    /// Looks at the file and brings the document in line with it. Cheap when nothing changed.
+    func checkDisk() {
+        guard !isPerformingInternalSave, !isAskingAboutDisk, let url = fileURL else { return }
+        guard let stamp = DiskStamp(of: url) else { return noteMissingFile() }
+        guard isMissingOnDisk || stamp != lastKnownDiskStamp else { return }
+        // A file that went away and came back: the document counts as edited, the text may still be the saved one.
+        let hasOwnText = isMissingOnDisk ? !AutosaveManager.shared.matchesSavedContent(self)
+                                         : AutosaveManager.shared.needsSave(self)
+        isMissingOnDisk = false
 
-        if isDocumentEdited {
-            // Document has unsaved in-app changes — ask the user.
-            presentExternalChangeConflictAlert()
+        if isMemoryMappedMode { return reload(from: url) }
+        guard let (text, _) = try? FileEncodingDetector.decodeFile(at: url) else { return reload(from: url) }
+        if (text as NSString).isEqual(to: markdownContent) {
+            settle()
+        } else if hasOwnText {
+            askAboutConflict()
         } else {
-            // No unsaved changes — silently reload.
-            reloadFromDisk()
+            reload(from: url, text: text)
         }
     }
 
-    /// Handles the case where the file was deleted externally.
-    func handleExternalFileDeletion() {
-        guard let window = resolveDocumentWindow() else { return }
+    /// The text stays, and closing the tab asks to save it.
+    private func noteMissingFile() {
+        guard !isMissingOnDisk else { return }
+        isMissingOnDisk = true
+        updateChangeCount(.changeDone)
+        ToastView.show("“\(fileDisplayName)” was moved or deleted. Your text is still here. Press ⌘S to save it again.",
+                       in: hostController?.window)
+    }
 
-        let alert = NSAlert()
-        alert.messageText = "File Deleted"
-        alert.informativeText = "\"\(fileDisplayName)\" was deleted from disk."
-        alert.alertStyle = .critical
-        alert.addButton(withTitle: "Save As…")
-        alert.addButton(withTitle: "Close")
-
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self = self else { return }
-            switch response {
-            case .alertFirstButtonReturn:
-                // Save As…
-                self.saveAs(nil)
-            case .alertSecondButtonReturn:
-                // Close without saving — clear edited state first
-                // so NSDocument doesn't show its own "save changes?" sheet.
-                self.updateChangeCount(.changeCleared)
-                self.close()
-            default:
-                break
-            }
+    private func askAboutConflict() {
+        // Without a window there is nobody to ask: the text stays, and autosave stays off.
+        guard let window = hostController?.window else { return }
+        isAskingAboutDisk = true
+        DiskConflict.ask(self, window) { [weak self] reload in
+            guard let self else { return }
+            isAskingAboutDisk = false
+            if reload, let url = fileURL { self.reload(from: url) } else { rememberDiskStamp() }
         }
     }
 
-    /// Presents a conflict alert when the file changed on disk AND
-    /// the document has unsaved in-app edits.
-    private func presentExternalChangeConflictAlert() {
-        guard let window = resolveDocumentWindow() else {
-            // No window available — fall back to silent reload
-            // (better than losing the notification entirely).
-            reloadFromDisk()
-            return
-        }
+    // MARK: Reloading
 
-        let alert = NSAlert()
-        alert.messageText = "File Changed on Disk"
-        alert.informativeText = "\"\(fileDisplayName)\" was modified by another application. You have unsaved changes."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Keep My Changes")   // First button = default (Return key)
-        alert.addButton(withTitle: "Reload from Disk")  // Second button = destructive action
-
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self = self else { return }
-            switch response {
-            case .alertFirstButtonReturn:
-                // Keep My Changes — update our stored mod date so we
-                // don't re-alert for the same external change.
-                if let url = self.fileURL {
-                    let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-                    self.lastKnownModificationDate = attrs?[.modificationDate] as? Date
-                }
-            case .alertSecondButtonReturn:
-                // Reload from Disk — discard in-app changes.
-                self.reloadFromDisk()
-            default:
-                break
-            }
-        }
-    }
-
-    /// Reloads the document content from disk. Posts a notification
-    /// so the status bar can show "File reloaded from disk" briefly.
-    private func reloadFromDisk() {
-        guard let url = fileURL, let typeName = fileType else { return }
-
+    private func reload(from url: URL, text: String? = nil) {
+        if let text, replaceInPlace(with: text) { return finishReload() }
         do {
-            try read(from: url, ofType: typeName)
-
-            // Update the stored modification date.
-            let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
-            lastKnownModificationDate = attrs?[.modificationDate] as? Date
-
-            // Clear the edited state — content now matches disk.
-            updateChangeCount(.changeCleared)
-            // Same reason as ⇧⌘S: document and disk now agree, so the autosave
-            // hash baseline must agree too. Left stale, the next sweep — or the
-            // close-path flush added in c6a2a1a — would compare live content
-            // against the PRE-reload hash, see a difference, and write the
-            // reloaded content straight back out, undoing the user's
-            // "Reload from Disk" choice.
-            AutosaveManager.shared.recordSavedState(self)
-
-            // Notify observers that content has been reloaded externally.
-            NotificationCenter.default.post(
-                name: .documentDidReloadFromDisk,
-                object: self,
-                userInfo: ["content": markdownContent]
-            )
+            // The old undo steps point into the old text.
+            undoManager?.removeAllActions()
+            controllers.forEach { $0.contentContainer?.sourceViewController?.forgetLoadedText(of: self) }
+            try read(from: url, ofType: fileType ?? Self.plainTextTypeName)
+            finishReload()
+            if let controller = hostController, controller.activeMarkdownDocument === self { controller.redisplayActiveDocument() }
+            NotificationCenter.default.post(name: .documentContentDidChange, object: self, userInfo: ["content": markdownContent])
         } catch {
-            // If reload fails, log and ignore — the user's in-memory
-            // content is still valid.
-            #if DEBUG
-            NSLog("[FILE-PRESENTER] Failed to reload from disk: %@", error.localizedDescription)
-            #endif
+            rememberDiskStamp()
+            updateChangeCount(.changeDone)
+            ToastView.show("“\(fileDisplayName)” changed on disk, but Editorio cannot show the new version. \(error.localizedDescription)",
+                           in: hostController?.window)
         }
     }
 
-    /// Resolves the window that should host alerts for this document.
-    /// Handles both the direct-ownership model (document has window
-    /// controllers) and the workspace model (shared window controller).
-    private func resolveDocumentWindow() -> NSWindow? {
-        // Path A: document owns a window controller directly.
-        if let window = windowControllers.first?.window {
-            return window
+    /// Takes the new version in as one edit, so the caret, the scroll position and undo survive.
+    /// False when the document is not in front or needs another kind of editor.
+    private func replaceInPlace(with text: String) -> Bool {
+        guard let source = hostController?.contentContainer?.sourceViewController, source.activeDocument === self,
+              let url = fileURL, let stamp = DiskStamp(of: url),
+              !markdownPreviewDisabledForSize, stamp.size <= 10 * 1024 * 1024,
+              EOLDetector.detect(in: text) == lineEnding,
+              (try? FileEncodingDetector.decodeFile(at: url).1) == fileEncoding else { return false }
+        let limit = SourceViewController.largeFileHighlightThreshold
+        guard ((text as NSString).length > limit) == ((markdownContent as NSString).length > limit),
+              let change = TextReplacement(from: markdownContent, to: text) else { return false }
+        let clip = source.editableTextView()?.enclosingScrollView?.contentView
+        let origin = clip?.bounds.origin
+        guard source.replaceAsUser(change.range, with: change.text) else { return false }
+        if let clip, let origin { clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin) }
+        fileByteSize = stamp.size
+        return (markdownContent as NSString).isEqual(to: text)
+    }
+
+    private func finishReload() {
+        settle()
+        if let controller = hostController, controller.activeMarkdownDocument === self {
+            controller.contentContainer?.statusBar?.showFlashMessage("Reloaded: the file changed on disk", duration: 4)
         }
-        // Path B: workspace model — find the window whose workspace
-        // has this document active or open.
-        for window in NSApp.windows {
-            guard let docWC = window.windowController as? DocumentWindowController else { continue }
-            if docWC.workspace.documents.contains(where: { $0 === self }) {
-                return window
-            }
+    }
+
+    /// Text and file are the same: clean, with a fresh baseline for autosave.
+    private func settle() {
+        rememberDiskStamp()
+        updateChangeCount(.changeCleared)
+        AutosaveManager.shared.recordSavedState(self)
+    }
+
+    // MARK: Windows
+
+    private var controllers: [DocumentWindowController] {
+        NSApp.windows.compactMap { $0.windowController as? DocumentWindowController }
+    }
+
+    /// The window that has this document in a tab.
+    private var hostController: DocumentWindowController? {
+        controllers.first { $0.workspace.documents.contains { $0 === self } }
+            ?? windowControllers.lazy.compactMap { $0 as? DocumentWindowController }.first
+    }
+}
+
+extension DocumentWindowController {
+    /// Shows the active document again although it is the same one: its text was replaced.
+    func redisplayActiveDocument() {
+        if let document = activeMarkdownDocument, let source = contentContainer?.sourceViewController,
+           !source.isUsingLargeFileEditor, let view = source.editableTextView(), let scroll = view.enclosingScrollView {
+            EditorViewStateStore.shared.save(EditorViewState(selectedRange: view.selectedRange(),
+                                                             scrollOrigin: scroll.contentView.bounds.origin), for: document)
         }
-        return nil
+        lastAppliedActiveDocument = nil
+        updateContent()
     }
 }

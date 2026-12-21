@@ -291,6 +291,10 @@ extension AppDelegate {
         viewMenuItem.submenu = viewMenu
         
         // Window menu
+        let pluginsMenuItem = NSMenuItem(title: "Plugins", action: nil, keyEquivalent: "")
+        mainMenu.addItem(pluginsMenuItem)
+        PluginsMenuController.shared.attach(to: pluginsMenuItem)
+
         let windowMenuItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
         mainMenu.addItem(windowMenuItem)
         let windowMenu = NSMenu(title: "Window")

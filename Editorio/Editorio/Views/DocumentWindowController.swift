@@ -409,7 +409,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// calls `updateContent` → `applyActiveDocument` again — without
     /// this guard, `applyDocument` ran 2-3 times per close,
     /// stacking `reconfigure` + `adoptDocument` work).
-    private weak var lastAppliedActiveDocument: MarkdownDocument?
+    weak var lastAppliedActiveDocument: MarkdownDocument?
 
     /// Push the workspace's active document into the editor pane and
     /// window chrome. Same NSTextView, same gutter, same scroll
@@ -483,7 +483,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     // MARK: - Content Management
     
-    private func updateContent() {
+    func updateContent() {
         // Phase 5 — read from the workspace, not from `self.document`.
         // The workspace is the single source of truth for which
         // document is currently active. Falls back to `self.document`

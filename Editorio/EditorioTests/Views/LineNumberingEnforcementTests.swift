@@ -105,6 +105,9 @@ final class LineNumberingEnforcementTests: XCTestCase {
             // forwards the `TextEdit` into the document funnel.
             "Editorio/Editorio/Views/Components/FindTarget.swift",
             "Editorio/Editorio/Views/SourceViewController+EditingCommands.swift",
+            // Plugins, Format commands and reloads: one replacement between
+            // `shouldChangeText` and `didChangeText`, the path that typing takes.
+            "Editorio/Editorio/Views/SourceViewController+Replace.swift",
         ]
 
         let repoRoot = Self.repoRoot().path
