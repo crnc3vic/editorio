@@ -18,6 +18,7 @@ pub mod ffi;
 pub mod highlighter;
 mod md_fences;
 pub mod parser;
+pub mod plugins;
 pub mod storage;
 pub mod tree;
 pub mod viewport;

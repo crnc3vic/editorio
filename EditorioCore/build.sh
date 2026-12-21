@@ -22,6 +22,9 @@ cd "$SCRIPT_DIR"
 # Ensure we use rustup's toolchain, not Homebrew's
 export PATH="$HOME/.cargo/bin:$PATH"
 
+# The app runs on macOS 14 and later; without this, the C++ parts target the build machine.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+
 PROFILE="${1:-release}"
 CARGO_FLAGS=""
 TARGET_SUBDIR="release"
@@ -272,6 +275,37 @@ void editorio_free_tree(EditorioTreeBlob blob);
 
 /// Returns the binary tree format version this build emits.
 uint32_t editorio_tree_format_version(void);
+
+// ============================================================
+// Plugin engine (Luau)
+// ============================================================
+
+/// One running plugin.
+typedef struct EditorioPlugin EditorioPlugin;
+
+/// JSON bytes owned by the core. Free with editorio_buffer_free.
+typedef struct {
+    uint8_t *bytes;
+    uint64_t len;
+    uint64_t capacity;
+} EditorioBuffer;
+
+/// Starts a plugin and writes the first reply to `reply`.
+/// Returns NULL when the script failed; the reply then says why.
+EditorioPlugin *editorio_plugin_open(const uint8_t *script, uint64_t script_len,
+                                     const uint8_t *storage, uint64_t storage_len,
+                                     uint64_t time_limit_ms, EditorioBuffer *reply);
+
+/// Runs one JSON request with the document's text. Returns within the time limit.
+EditorioBuffer editorio_plugin_call(const EditorioPlugin *plugin,
+                                    const uint8_t *request, uint64_t request_len,
+                                    const uint8_t *document, uint64_t document_len);
+
+/// Ends a plugin. No call may be running or follow.
+void editorio_plugin_close(EditorioPlugin *plugin);
+
+/// Frees a reply.
+void editorio_buffer_free(EditorioBuffer buffer);
 
 #ifdef __cplusplus
 }

@@ -43,6 +43,8 @@ let package = Package(
                     "-L\(URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("EditorioCore/target").path)",
                 ]),
                 .linkedLibrary("editorio_core_universal"),
+                // Luau, the plugin language, is C++.
+                .linkedLibrary("c++"),
             ]
         ),
         .testTarget(

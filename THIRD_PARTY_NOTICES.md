@@ -25,6 +25,17 @@ Editorio is released under the [MIT License](LICENSE). It builds on the followin
 | [libc](https://github.com/rust-lang/libc) | MIT OR Apache-2.0 |
 | [smallvec](https://github.com/servo/rust-smallvec) | MIT OR Apache-2.0 |
 | [unicase](https://github.com/seanmonstar/unicase) | MIT OR Apache-2.0 |
+| [Luau](https://github.com/luau-lang/luau) by Roblox Corporation, based on [Lua](https://www.lua.org) by Lua.org, PUC-Rio | MIT |
+| [mlua](https://github.com/mlua-rs/mlua), mlua-sys, [luau0-src](https://github.com/mlua-rs/luau-src-rs) | MIT |
+| [regex](https://github.com/rust-lang/regex), regex-automata, regex-syntax | MIT OR Apache-2.0 |
+| [aho-corasick](https://github.com/BurntSushi/aho-corasick) | Unlicense OR MIT |
+| [serde](https://github.com/serde-rs/serde), [serde_json](https://github.com/serde-rs/json) | MIT OR Apache-2.0 |
+| [itoa](https://github.com/dtolnay/itoa) | MIT OR Apache-2.0 |
+| [zmij](https://github.com/dtolnay/zmij) | MIT |
+| [bstr](https://github.com/BurntSushi/bstr), [either](https://github.com/rayon-rs/either), [num-traits](https://github.com/rust-num/num-traits) | MIT OR Apache-2.0 |
+| [parking_lot](https://github.com/Amanieu/parking_lot), parking_lot_core, lock_api, [scopeguard](https://github.com/bluss/scopeguard) | MIT OR Apache-2.0 |
+| [rustc-hash](https://github.com/rust-lang/rustc-hash), [cfg-if](https://github.com/rust-lang/cfg-if) | MIT OR Apache-2.0 |
+| [maybe-dangling](https://github.com/danielhenrymantilla/maybe-dangling.rs) | Zlib OR MIT OR Apache-2.0 |
 
 The full license text of each project is in its repository.
 

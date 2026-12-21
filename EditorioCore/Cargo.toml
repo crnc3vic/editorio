@@ -30,6 +30,13 @@ memchr = "2.7"
 # Lazy statics for global state
 lazy_static = "1.5"
 
+# Plugin engine: Luau, built from source into the static library
+mlua = { version = "0.12", features = ["luau", "send"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Linear-time regular expressions with full Unicode, for plugins
+regex = "1"
+
 [dev-dependencies]
 tempfile = "3"
 criterion = { version = "0.5", features = ["html_reports"] }
@@ -41,6 +48,7 @@ harness = false
 [profile.release]
 lto = true
 codegen-units = 1
-panic = "abort"
+# Luau reports a script error by unwinding, so the release build must unwind too.
+panic = "unwind"
 strip = "symbols"
 opt-level = 3
