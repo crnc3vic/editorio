@@ -161,21 +161,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // that have corresponding menu items — the event monitor can conflict with
         // macOS's native tab handling and the menu item's own key equivalent.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.modifierFlags.contains(.command) else { return event }
-            
-            if event.charactersIgnoringModifiers == "s" {
-                if event.modifierFlags.contains(.shift) {
-                    // ⇧⌘S = Save As
-                    self?.showSaveAsPanel()
-                    return nil // Consume the event
-                } else {
-                    // ⌘S = Save
-                    self?.handleSave()
-                    return nil
-                }
+            switch FormatMenuController.saveShortcut(event) {
+            case .save?: self?.handleSave()
+            case .saveAs?: self?.showSaveAsPanel()
+            case nil: return event
             }
-            
-            return event
+            return nil // Consume the event
         }
         
         // Activate the app (required for programmatic apps without a nib)

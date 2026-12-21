@@ -11,10 +11,12 @@ extension ContentContainerViewController {
     /// Shows the editor with the caret at the place that `selection` marks in the preview, and types `event` there.
     ///
     /// The key is typed only when that place was found exactly. Otherwise the caret is near it and nothing is written.
-    func startEditing(at selection: NSRange, typing event: NSEvent?) {
+    /// - Returns: whether it was found exactly.
+    @discardableResult
+    func startEditing(at selection: NSRange, typing event: NSEvent?) -> Bool {
         guard let source = sourceViewController, let preview = previewViewController?.visibleTextView,
               let document = source.activeDocument, document.documentKind.isMarkdown,
-              !document.markdownPreviewDisabledForSize, !isAnimatingViewSwitch else { return }
+              !document.markdownPreviewDisabledForSize, !isAnimatingViewSwitch else { return false }
         let text = document.markdownContent as NSString
         let place = Self.place(of: selection, in: preview.string as NSString, source: text, guess: { offset in
             self.toggleScrollAnchors?.sourceOffset(forPreviewOffset: offset)
@@ -24,10 +26,11 @@ extension ContentContainerViewController {
             startsEditingFromPreview = true
             toggleSourceView()
         }
-        guard let editor = source.editableTextView() else { return }
+        guard let editor = source.editableTextView() else { return false }
         editor.window?.makeFirstResponder(editor)
         source.select([place.range])
         if let event, place.isExact { editor.keyDown(with: event) }
+        return place.isExact
     }
 
     /// The range in the source for a selection in the preview. A selection stays one only when both sides hold

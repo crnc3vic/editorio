@@ -83,7 +83,7 @@ extension AppDelegate {
         // Open Recent submenu
         let openRecentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         let openRecentMenu = NSMenu(title: "Open Recent")
-        openRecentMenu.addItem(NSMenuItem(title: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: ""))
+        openRecentMenu.delegate = RecentFilesMenu.shared
         openRecentItem.submenu = openRecentMenu
         fileMenu.addItem(openRecentItem)
         
@@ -284,6 +284,8 @@ extension AppDelegate {
         selectNextItem.target = nil
         editMenu.addItem(selectNextItem)
         
+        FormatMenuController.shared.install(in: mainMenu)
+
         // View menu (will be populated by setupViewMenu)
         let viewMenuItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
         mainMenu.addItem(viewMenuItem)
@@ -510,6 +512,10 @@ extension AppDelegate {
         // `validateMenuItem` returns true.
         sidebarItem.target = nil
         menu.addItem(sidebarItem)
+        // ⌃⌘S works in every document; ⌘B only where it is not Bold (FormatMenuController).
+        let sidebarAlt = menu.addResponderItem("Show Sidebar", #selector(DocumentWindowController.editorioToggleSidebar(_:)), "s", [.command, .control])
+        sidebarAlt.isHidden = true
+        sidebarAlt.allowsKeyEquivalentWhenHidden = true
         
         // Cycle next / previous file in sidebar (⌃Tab / ⌃⇧Tab — substituting
         // for ⌘Tab, which the OS reserves).

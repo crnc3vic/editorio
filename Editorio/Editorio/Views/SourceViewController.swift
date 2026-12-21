@@ -570,8 +570,8 @@ class PlainTextPasteTextView: NSTextView {
         // Insert via insertText — this correctly positions the caret
         // after the full insertion, handles undo registration, and
         // doesn't confuse AppKit's length tracking.
-        let sel = selectedRange()
-        insertText(fixedStr, replacementRange: sel)
+        if pasteAsLink(fixedStr) { return }
+        insertText(fixedStr, replacementRange: selectedRange())
     }
 
     /// **Removed:** `pasteAsPlainText(_:)` is no longer the live paste
