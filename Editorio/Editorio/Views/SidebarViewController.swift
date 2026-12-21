@@ -2,380 +2,285 @@
 //  SidebarViewController.swift
 //  Editorio
 //
-//  Created on 2026-05-14.
-//
-//  Project file tree sidebar.
-//
-//  Lazy-populated NSOutlineView rooted at a project URL. Selecting a file
-//  notifies the delegate. File system changes are detected via DispatchSource
-//  on the directory's file descriptor (one watcher per expanded folder).
+//  The sidebar: the files of a folder, or the outline of the document in front.
+//  The file tree and its commands are in `SidebarViewController+Files.swift`.
 //
 
 import Cocoa
 
 protocol SidebarViewControllerDelegate: AnyObject {
-    func sidebar(_ controller: SidebarViewController, didOpenFileAt url: URL)
+    /// `keeps` is false for one click: the next file may take the tab over.
+    func sidebar(_ controller: SidebarViewController, didOpenFileAt url: URL, keeps: Bool)
+    /// The button for a folder that the app may not read yet, or for no folder at all.
+    func sidebarWantsAccess(_ controller: SidebarViewController)
+    func sidebarOutline(_ controller: SidebarViewController, deliver: @escaping ([OutlineEntry]) -> Void)
+    func sidebar(_ controller: SidebarViewController, didChoose entry: OutlineEntry, takesFocus: Bool)
+    /// The scroll view that the outline follows.
+    func sidebarOutlineScrollView(_ controller: SidebarViewController) -> NSScrollView?
+    func sidebarOutlineIndex(_ controller: SidebarViewController, in entries: [OutlineEntry]) -> Int?
 }
 
-final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
+final class SidebarViewController: NSViewController {
+    enum Mode: Int { case files, outline }
 
     weak var delegate: SidebarViewControllerDelegate?
 
-    /// Root directory the sidebar is showing.
+    /// The folder that the tree shows.
     private(set) var rootURL: URL?
+    /// The folder that the person opened. Nil: the tree shows the folder of the document in front.
+    var chosenFolder: URL?
+    /// The folder that the person opened a file from, by the tree. It stays while the document in front is in it.
+    var browsedFolder: URL?
+    /// The file that one click opened, and that the next click closes again.
+    weak var peekedDocument: MarkdownDocument?
+    /// The app may not read `rootURL`.
+    private(set) var isBlocked = false
+
+    let outlineView = SidebarTreeView()
+    var rootNodes: [SidebarNode] = []
+    /// The children of each folder that was opened in the tree, by path.
+    var knownContents: [String: [SidebarNode]] = [:]
 
     private let scrollView = NSScrollView()
-    private let outlineView = NSOutlineView()
-    /// Header bar shown above the outline view. Displays the root
-    /// folder's name in the active theme's text colour. Hidden when
-    /// `rootURL == nil` (e.g. an `Untitled` placeholder document).
-    /// Per the 2026-05-21 sidebar UX update: a project sidebar
-    /// without a visible "what folder am I looking at" anchor feels
-    /// disorienting — the header provides that anchor at minimal
-    /// vertical cost (24 pt).
+    private let modeControl = NSSegmentedControl(labels: ["Files", "Outline"], trackingMode: .selectOne, target: nil, action: nil)
+    private let header = NSView()
     private let headerLabel = NSTextField(labelWithString: "")
-    private let headerContainer = NSView()
-    /// Height constraint on `headerContainer` so we can collapse it
-    /// to 0 pt when there is no `rootURL` (no header to draw).
-    private var headerHeightConstraint: NSLayoutConstraint?
-    /// Default header height. Matches a single row in the outline
-    /// view (22 pt) plus 2 pt of vertical padding so the label
-    /// reads as a header rather than another tree row.
-    private let headerHeight: CGFloat = 24
+    private let folderButton = NSButton()
+    private let headings = OutlineListView()
+    private let hint = SidebarHintView()
+    private var watcher: FolderWatcher?
+    private var isVisible = false
+    private var outlineUpdate: DispatchWorkItem?
+    private var scrollObserver: NSObjectProtocol?
+    private var entries: [OutlineEntry] = []
+    private var isFollowingScroll = false
 
-    /// Cache of children per directory URL (lazy-loaded on expansion).
-    private var childrenCache: [URL: [SidebarNode]] = [:]
-    /// Cached root nodes.
-    private var rootNodes: [SidebarNode] = []
+    private static let modeKey = "SidebarShowsOutline"
+
+    var mode: Mode = .files {
+        didSet {
+            UserDefaults.standard.set(mode == .outline, forKey: Self.modeKey)
+            modeControl.selectedSegment = mode.rawValue
+            updateContent()
+            outlineNeedsUpdate()
+        }
+    }
 
     override func loadView() {
         view = NSView()
         view.wantsLayer = true
         setupUI()
         applyTheme()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(themeDidChange),
-            name: .themeDidChange,
-            object: nil
-        )
+        mode = UserDefaults.standard.bool(forKey: Self.modeKey) ? .outline : .files
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
+        center.addObserver(self, selector: #selector(outlineNeedsUpdate), name: .documentContentDidChange, object: nil)
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
     }
 
     private func setupUI() {
-        // ─── Header ────────────────────────────────────────────────
-        headerContainer.translatesAutoresizingMaskIntoConstraints = false
-        headerContainer.wantsLayer = true
-        headerLabel.translatesAutoresizingMaskIntoConstraints = false
-        headerLabel.font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        modeControl.target = self
+        modeControl.action = #selector(modeChanged)
+        modeControl.segmentDistribution = .fillEqually
+        modeControl.controlSize = .small
+        headerLabel.font = .systemFont(ofSize: 11, weight: .semibold)
         headerLabel.lineBreakMode = .byTruncatingMiddle
-        headerLabel.maximumNumberOfLines = 1
-        headerLabel.allowsDefaultTighteningForTruncation = true
-        headerLabel.setContentHuggingPriority(.defaultHigh, for: .vertical)
-        headerContainer.addSubview(headerLabel)
-        view.addSubview(headerContainer)
-
-        // ─── Outline view ──────────────────────────────────────────
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.hasVerticalScroller = true
-        scrollView.borderType = .noBorder
-        scrollView.drawsBackground = true
-
-        outlineView.headerView = nil
-        outlineView.indentationPerLevel = 14
-        outlineView.allowsMultipleSelection = false
-        outlineView.dataSource = self
-        outlineView.delegate = self
-        outlineView.doubleAction = #selector(rowDoubleClicked(_:))
-        outlineView.target = self
-        outlineView.intercellSpacing = NSSize(width: 0, height: 0)
-        outlineView.rowHeight = 22
-        outlineView.usesAlternatingRowBackgroundColors = false
-        outlineView.style = .sourceList
-        outlineView.setAccessibilityLabel("Project File Tree")
-
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
-        column.resizingMask = .autoresizingMask
-        column.minWidth = 80
-        outlineView.addTableColumn(column)
-        outlineView.outlineTableColumn = column
-
+        headerLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        header.wantsLayer = true
+        folderButton.image = NSImage(systemSymbolName: "folder.badge.gearshape", accessibilityDescription: "Choose Folder")
+        folderButton.imagePosition = .imageOnly
+        folderButton.isBordered = false
+        folderButton.setContentHuggingPriority(.required, for: .horizontal)
+        folderButton.toolTip = "Open another folder"
+        folderButton.target = nil
+        folderButton.action = #selector(DocumentWindowController.openFolder(_:))
+        hint.button.target = self
+        hint.button.action = #selector(hintClicked)
+        headings.onChoose = { [weak self] entry, takesFocus in
+            guard let self else { return }
+            self.delegate?.sidebar(self, didChoose: entry, takesFocus: takesFocus)
+        }
+        setupTree()
         scrollView.documentView = outlineView
-        view.addSubview(scrollView)
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
 
-        let headerHeightAnchor = headerContainer.heightAnchor.constraint(equalToConstant: headerHeight)
-        headerHeightConstraint = headerHeightAnchor
-
+        for subview in [header, modeControl, scrollView, headings, hint] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        for subview in [headerLabel, folderButton] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            header.addSubview(subview)
+        }
+        // The sidebar is 0 points wide while it is hidden: these give way then.
+        let modeEnd = modeControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
+        modeEnd.priority = .defaultHigh
+        let labelEnd = headerLabel.trailingAnchor.constraint(equalTo: folderButton.leadingAnchor, constant: -4)
+        labelEnd.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            // Header bar: pinned to top, full width, fixed height.
-            headerContainer.topAnchor.constraint(equalTo: view.topAnchor),
-            headerContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            headerContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            headerHeightAnchor,
-            // Header label: padded inside the header container.
-            headerLabel.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: 10),
-            headerLabel.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: -10),
-            headerLabel.centerYAnchor.constraint(equalTo: headerContainer.centerYAnchor),
-            // Outline scroll view: fills the area below the header.
-            scrollView.topAnchor.constraint(equalTo: headerContainer.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            modeControl.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            modeControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            modeEnd,
+            header.topAnchor.constraint(equalTo: modeControl.bottomAnchor, constant: 6),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: 24),
+            headerLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 10),
+            headerLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            labelEnd,
+            folderButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            folderButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            hint.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            hint.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hint.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
-        // Initial state: no root → no header.
-        updateHeaderVisibility()
+        for list in [scrollView, headings] {
+            NSLayoutConstraint.activate([
+                list.topAnchor.constraint(equalTo: header.bottomAnchor),
+                list.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                list.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                list.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+        }
     }
 
-    /// Set or change the project root.
-    ///
-    /// - Parameters:
-    ///   - url: Folder to display, or `nil` for the empty/`Untitled`
-    ///     state.
-    ///   - revealing: Optional file URL inside `url` whose row should
-    ///     be selected and scrolled into view after the data reload.
-    ///     This solves the 2026-05-22 bug where opening a file from a
-    ///     densely populated folder (e.g. `~/Downloads`, with ~30
-    ///     subfolders + hundreds of files) left the user staring at
-    ///     a screen full of folders, with the file they actually
-    ///     opened buried far below the fold. Auto-revealing the
-    ///     active file makes the sidebar immediately useful as a
-    ///     "where am I" anchor.
-    func setRoot(_ url: URL?, revealing fileURL: URL? = nil) {
-        rootURL = url
-        childrenCache.removeAll()
-        if let url = url {
-            rootNodes = childNodes(at: url)
-            // Display the leaf folder name in the header — keeps the
-            // sidebar's anchor visible at all times. Falls back to
-            // the URL's `lastPathComponent` if `nameKey` resolution
-            // fails (e.g. unmounted volume).
-            let resolvedName = (try? url.resourceValues(forKeys: [.nameKey]))?.name
-            headerLabel.stringValue = (resolvedName?.isEmpty == false ? resolvedName : url.lastPathComponent) ?? ""
+    @objc private func modeChanged() { mode = Mode(rawValue: modeControl.selectedSegment) ?? .files }
+
+    @objc private func hintClicked() { delegate?.sidebarWantsAccess(self) }
+
+    func sidebarDidBecomeVisible(_ isVisible: Bool) {
+        self.isVisible = isVisible
+        watch()
+        if isVisible, rootURL != nil { refresh() }
+        outlineNeedsUpdate()
+    }
+
+    /// Shows the list of the mode, or a hint when it is empty.
+    private func updateContent() {
+        let showsFiles = mode == .files
+        let folder = rootURL?.lastPathComponent ?? ""
+        headerLabel.stringValue = showsFiles ? folder : view.window?.title ?? ""
+        folderButton.isHidden = !showsFiles
+        if showsFiles {
+            hint.isHidden = !rootNodes.isEmpty
+            if rootURL == nil {
+                hint.show("Open a folder to see its files here.", button: "Open Folder…")
+            } else if isBlocked {
+                hint.show("Editorio needs your permission to show the files in “\(folder)”.", button: "Show Files…")
+            } else {
+                hint.show("This folder has no files to edit.", button: nil)
+            }
         } else {
-            rootNodes = []
-            headerLabel.stringValue = ""
+            hint.isHidden = !entries.isEmpty
+            hint.show("Headings and symbols of the document show up here.", button: nil)
         }
-        updateHeaderVisibility()
-        outlineView.reloadData()
-        if let fileURL = fileURL {
-            revealFile(at: fileURL)
-        }
+        scrollView.isHidden = !showsFiles || !hint.isHidden
+        headings.isHidden = showsFiles || !hint.isHidden
     }
 
-    /// Select the row matching `fileURL` and scroll it into view.
-    /// No-op when no matching node exists (e.g. file is filtered out
-    /// by `FileTypeDescriptor.isEditableFile(at:)`, or it lives in a
-    /// subdirectory we haven't lazy-expanded yet — the `Untitled`
-    /// case).
-    func revealFile(at fileURL: URL) {
-        let standardized = fileURL.standardizedFileURL.path
-        guard let node = rootNodes.first(where: {
-            $0.url.standardizedFileURL.path == standardized
-        }) else { return }
-        let row = outlineView.row(forItem: node)
-        guard row >= 0 else { return }
-        outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        outlineView.scrollRowToVisible(row)
-    }
-
-    /// Refresh contents (e.g. after a file system change).
-    func refresh() {
-        childrenCache.removeAll()
-        if let url = rootURL {
-            rootNodes = childNodes(at: url)
-        }
-        outlineView.reloadData()
-    }
-
-    /// Collapse the header to 0 pt when there is no `rootURL` so an
-    /// `Untitled` placeholder document doesn't show an empty 24-pt
-    /// strip above an empty file list. Restores the default height
-    /// when a project root is present.
-    private func updateHeaderVisibility() {
-        let hasRoot = (rootURL != nil) && !headerLabel.stringValue.isEmpty
-        headerHeightConstraint?.constant = hasRoot ? headerHeight : 0
-        headerContainer.isHidden = !hasRoot
-    }
-
-    // MARK: - Theming
-
-    @objc private func themeDidChange() { applyTheme() }
-
-    private func applyTheme() {
+    @objc private func applyTheme() {
         let theme = ThemeManager.shared.currentTheme
         view.layer?.backgroundColor = theme.sidebarBackgroundColor.cgColor
         scrollView.backgroundColor = theme.sidebarBackgroundColor
         outlineView.backgroundColor = theme.sidebarBackgroundColor
-        // Header bar: subtly tinted relative to the sidebar
-        // background so it reads as a section divider without using
-        // a heavy border. The 0.06 black blend works in both light
-        // and dark themes — light themes pick up a faint grey, dark
-        // themes pick up a barely-visible darker patch.
-        let tint = theme.sidebarBackgroundColor.blended(withFraction: 0.06, of: .black) ?? theme.sidebarBackgroundColor
-        headerContainer.layer?.backgroundColor = tint.cgColor
+        let tint = theme.sidebarBackgroundColor.blended(withFraction: 0.06, of: theme.backgroundColor.isDark ? .white : .black) ?? theme.sidebarBackgroundColor
+        header.layer?.backgroundColor = tint.cgColor
         headerLabel.textColor = theme.textColor
+        folderButton.contentTintColor = theme.textColor.withAlphaComponent(0.7)
+        hint.label.textColor = theme.textColor.withAlphaComponent(0.75)
+        headings.applyTheme(theme)
+        // The names in the tree take their colour from the theme too.
+        outlineView.reloadData(forRowIndexes: IndexSet(0..<outlineView.numberOfRows), columnIndexes: [0])
     }
 
-    // MARK: - NSOutlineViewDataSource
+    // MARK: - Folder
 
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        guard let node = node(forItem: item) else {
-            return rootNodes.count
-        }
-        if !node.isDirectory { return 0 }
-        return children(of: node).count
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        guard let node = node(forItem: item) else {
-            return rootNodes[index]
-        }
-        return children(of: node)[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        return (item as? SidebarNode)?.isDirectory ?? false
-    }
-
-    private func node(forItem item: Any?) -> SidebarNode? {
-        return item as? SidebarNode
-    }
-
-    private func children(of node: SidebarNode) -> [SidebarNode] {
-        if let cached = childrenCache[node.url] { return cached }
-        let kids = childNodes(at: node.url)
-        childrenCache[node.url] = kids
-        return kids
-    }
-
-    private func childNodes(at url: URL) -> [SidebarNode] {
-        let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(
-            at: url,
-            includingPropertiesForKeys: [.isDirectoryKey, .nameKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
-        // Sidebar filter contract (2026-05-21):
-        //   * Always show directories — the user navigates the
-        //     project through them, and a folder may legitimately
-        //     contain only subfolders.
-        //   * For files: keep those Editorio can actually open
-        //     (markdown, plain-text, source code, common config /
-        //     scripting / web formats — see
-        //     `FileTypeDescriptor.isEditableFile(at:)`). Filter out
-        //     binary formats (PDFs, images, archives, executables)
-        //     so the sidebar is a "files I can edit here" view, not
-        //     a Finder mirror cluttered with non-editable artifacts.
-        let filtered: [SidebarNode] = entries.compactMap { entryURL in
-            let node = SidebarNode(url: entryURL)
-            if node.isDirectory { return node }
-            return FileTypeDescriptor.isEditableFile(at: entryURL) ? node : nil
-        }
-        return filtered.sorted { (a, b) -> Bool in
-            if a.isDirectory != b.isDirectory { return a.isDirectory && !b.isDirectory }
-            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-        }
-    }
-
-    // MARK: - NSOutlineViewDelegate
-
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        guard let node = item as? SidebarNode else { return nil }
-        let identifier = NSUserInterfaceItemIdentifier("FileCell")
-        let cell = outlineView.makeView(withIdentifier: identifier, owner: nil) as? SidebarCellView ?? SidebarCellView()
-        cell.identifier = identifier
-        cell.configure(with: node)
-        return cell
-    }
-
-    @objc private func rowDoubleClicked(_ sender: Any?) {
-        let row = outlineView.clickedRow
-        guard row >= 0,
-              let node = outlineView.item(atRow: row) as? SidebarNode else { return }
-        if node.isDirectory {
-            if outlineView.isItemExpanded(node) {
-                outlineView.collapseItem(node)
-            } else {
-                outlineView.expandItem(node)
+    /// Shows another folder. `file` is selected in it.
+    func setRoot(_ url: URL?, revealing file: URL? = nil) {
+        rootURL = url
+        knownContents.removeAll()
+        isBlocked = false
+        rootNodes = url.map { folder in
+            do { return try SidebarNode.contents(of: folder) } catch {
+                isBlocked = true
+                return []
             }
+        } ?? []
+        outlineView.reloadData()
+        updateContent()
+        watch()
+        if let file { revealFile(at: file) }
+    }
+
+    /// Reads the folder and the opened folders in it again. What is open, selected and scrolled to stays so.
+    func refresh() {
+        guard let rootURL else { return }
+        let open = (0..<outlineView.numberOfRows).compactMap { outlineView.item(atRow: $0) as? SidebarNode }.filter(outlineView.isItemExpanded)
+        let selected = outlineView.item(atRow: outlineView.selectedRow) as? SidebarNode
+        let place = scrollView.contentView.bounds.origin
+        setRoot(rootURL)
+        for node in open { outlineView.expandItem(node) }
+        if let selected, case let row = outlineView.row(forItem: selected), row >= 0 { outlineView.selectRowIndexes([row], byExtendingSelection: false) }
+        scrollView.contentView.scroll(to: place)  // SCROLL-KERNEL-EXEMPT: the file tree, not an editor
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    private func watch() {
+        guard isVisible, !isBlocked, let rootURL else {
+            watcher = nil
             return
         }
-        delegate?.sidebar(self, didOpenFileAt: node.url)
-    }
-
-    /// Move keyboard selection up/down in the sidebar (used by Ctrl+Tab routing).
-    func selectNext() { selectByOffset(1) }
-    func selectPrevious() { selectByOffset(-1) }
-
-    private func selectByOffset(_ delta: Int) {
-        let total = outlineView.numberOfRows
-        guard total > 0 else { return }
-        let row = outlineView.selectedRow
-        let next = (row + delta + total) % total
-        outlineView.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
-        outlineView.scrollRowToVisible(next)
-        if let node = outlineView.item(atRow: next) as? SidebarNode, !node.isDirectory {
-            delegate?.sidebar(self, didOpenFileAt: node.url)
+        watcher = FolderWatcher(rootURL) { [weak self] changed in
+            guard let self, !self.outlineView.isRenaming else { return }
+            let shown = Set([rootURL.standardizedFileURL.path] + self.knownContents.keys)
+            let paths = changed.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+            if changed.isEmpty || paths.contains(where: shown.contains) { self.refresh() }
         }
     }
-}
 
-// MARK: - SidebarNode
+    // MARK: - Outline
 
-/// Minimal AppKit-friendly wrapper for a file URL with display metadata.
-final class SidebarNode: NSObject {
-    let url: URL
-    let isDirectory: Bool
-    let name: String
-
-    init(url: URL) {
-        self.url = url
-        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .nameKey])
-        self.isDirectory = values?.isDirectory ?? false
-        self.name = values?.name ?? url.lastPathComponent
-        super.init()
-    }
-}
-
-// MARK: - SidebarCellView
-
-private final class SidebarCellView: NSTableCellView {
-    private let icon = NSImageView()
-    private let title = NSTextField(labelWithString: "")
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setup()
-    }
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setup()
+    /// Reads the outline again, a moment after the last change.
+    @objc func outlineNeedsUpdate() {
+        outlineUpdate?.cancel()
+        guard isVisible, mode == .outline else { return }
+        let update = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.delegate?.sidebarOutline(self) { [weak self] entries in
+                guard let self else { return }
+                self.entries = entries
+                self.headings.show(entries)
+                self.updateContent()
+                self.followScroll()
+            }
+        }
+        outlineUpdate = update
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: update)
     }
 
-    private func setup() {
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        title.translatesAutoresizingMaskIntoConstraints = false
-        title.font = .systemFont(ofSize: 12)
-        title.lineBreakMode = .byTruncatingTail
-        addSubview(icon)
-        addSubview(title)
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
-            icon.heightAnchor.constraint(equalToConstant: 16),
-            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            title.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
+    /// Marks the section that the person reads, now and after each scroll.
+    private func followScroll() {
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        scrollObserver = nil
+        guard let clip = delegate?.sidebarOutlineScrollView(self)?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [weak self] _ in
+            guard let self, !self.isFollowingScroll, self.isVisible, self.mode == .outline else { return }
+            self.isFollowingScroll = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.isFollowingScroll = false
+                self.markCurrent()
+            }
+        }
+        markCurrent()
     }
 
-    func configure(with node: SidebarNode) {
-        title.stringValue = node.name
-        icon.image = NSWorkspace.shared.icon(forFile: node.url.path)
+    private func markCurrent() {
+        headings.mark(delegate?.sidebarOutlineIndex(self, in: entries))
     }
 }

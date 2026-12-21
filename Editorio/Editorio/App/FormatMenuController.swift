@@ -131,6 +131,7 @@ final class RecentFilesMenu: NSObject, NSMenuDelegate {
 
     @objc private func open(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
+        if DocumentWindowController.isFolder(url) { return DocumentWindowController.openFolderInFront(url) }
         NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
             if let error, !AppEnvironment.isRunningTests { NSApp.presentError(error) }
         }

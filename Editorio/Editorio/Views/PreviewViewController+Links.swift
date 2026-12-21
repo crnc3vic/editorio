@@ -192,11 +192,13 @@ extension PreviewViewController {
     var visibleTextView: NSTextView { largePreviewTextView ?? textView }
 
     /// Every heading in the preview with its place, HTML headings included.
-    private var headings: [(title: String, location: Int)] {
+    var headings: [OutlineEntry] {
         guard let text = visibleTextView.textStorage else { return [] }
-        var result: [(String, Int)] = []
+        var result: [OutlineEntry] = []
         text.enumerateAttribute(.editorioHeading, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            if let title = value as? String { result.append((title, range.location)) }
+            guard let title = value as? String else { return }
+            let level = text.attribute(.editorioHeadingLevel, at: range.location, effectiveRange: nil) as? Int ?? 1
+            result.append(OutlineEntry(title: title, level: level, location: range.location))
         }
         return result
     }

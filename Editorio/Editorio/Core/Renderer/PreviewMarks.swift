@@ -14,6 +14,17 @@ extension NSAttributedString.Key {
     static let editorioTask = NSAttributedString.Key("EditorioTask")
     /// The title of a heading, on its first character. `.editorioHeadingAnchor` marks only the top-level ones.
     static let editorioHeading = NSAttributedString.Key("EditorioHeading")
+    /// Its level (`NSNumber`), at the same place.
+    static let editorioHeadingLevel = NSAttributedString.Key("EditorioHeadingLevel")
+}
+
+extension NSMutableAttributedString {
+    /// Marks the first character of a heading.
+    func markHeading(_ title: String, level: Int, isTopLevel: Bool, at location: Int) {
+        var marks: [NSAttributedString.Key: Any] = [.editorioHeading: title, .editorioHeadingLevel: level]
+        if isTopLevel { marks[.editorioHeadingAnchor] = title }
+        addAttributes(marks, range: NSRange(location: location, length: 1))
+    }
 }
 
 /// Compared by identity, so two equal code blocks in a row stay two blocks.

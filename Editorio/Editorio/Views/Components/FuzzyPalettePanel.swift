@@ -9,6 +9,14 @@
 
 import Cocoa
 
+/// Finds the rows for a text by itself, for lists that are too long to be ready beforehand.
+protocol PaletteSource: AnyObject {
+    /// Called on the main thread for each change of the text. `deliver` takes the rows and the title of the palette;
+    /// it can be called more than once, on the main thread. Rows for an older text are ignored.
+    func paletteResults(for query: String, deliver: @escaping ([PaletteItem], String) -> Void)
+    func paletteDidClose()
+}
+
 /// Generic palette: title field + filtered list. Reused for `Cmd+P` (quick open)
 /// and `Cmd+Shift+P` (command palette).
 final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate, NSTableViewDataSource {
@@ -19,6 +27,9 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
     private let tableView = NSTableView()
 
     private var allItems: [PaletteItem] = []
+    private var source: PaletteSource?
+    /// Goes up with each change of the text.
+    private var generation = 0
     /// Called once when the panel closes without a choice.
     private var onCancel: (() -> Void)?
     private var filtered: [(item: PaletteItem, match: FuzzyMatch)] = []
@@ -61,7 +72,6 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
         tableView.dataSource = self
         tableView.target = self
         tableView.action = #selector(rowClicked(_:))
-        tableView.doubleAction = #selector(rowActivated(_:))
         tableView.intercellSpacing = NSSize(width: 0, height: 0)
         // **2026-05-21 fix:** previous row height was 32 pt, but the
         // two-line cell needs ~44 pt (4 pt padding + 18 pt title +
@@ -101,13 +111,15 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
 
     /// Configure and show the panel.
     func show(title: String, placeholder: String, items: [PaletteItem], over window: NSWindow?,
-              onCancel: (() -> Void)? = nil) {
+              text: String = "", source: PaletteSource? = nil, onCancel: (() -> Void)? = nil) {
+        guard !isVisible else { return }
         self.onCancel = onCancel
+        self.source = source
         self.titleLabel.stringValue = title
         self.searchField.placeholderString = placeholder
-        self.searchField.stringValue = ""
+        self.searchField.stringValue = text
         self.allItems = items
-        applyFilter("")
+        applyFilter(text)
 
         if let window = window {
             window.beginSheet(self) { _ in }
@@ -123,16 +135,33 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
     }
 
     private func applyFilter(_ query: String) {
-        filtered = FuzzyMatcher.search(query, in: allItems) { $0.title }
-        tableView.reloadData()
-        if !filtered.isEmpty {
-            tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        generation += 1
+        guard let source else { return showRows(FuzzyMatcher.search(query, in: allItems) { $0.title }) }
+        let generation = self.generation
+        var hasRows = false
+        source.paletteResults(for: query) { [weak self] items, title in
+            guard let self, generation == self.generation else { return }
+            // More rows for the same text: the chosen one stays chosen.
+            let chosen = hasRows ? self.tableView.selectedRow : 0
+            hasRows = true
+            self.titleLabel.stringValue = title
+            self.showRows(items.map { ($0, FuzzyMatch(score: 0, matchedIndices: [])) }, selecting: max(0, chosen))
         }
+    }
+
+    private func showRows(_ rows: [(item: PaletteItem, match: FuzzyMatch)], selecting row: Int = 0) {
+        filtered = rows
+        tableView.reloadData()
+        guard !rows.isEmpty else { return }
+        tableView.selectRowIndexes(IndexSet(integer: min(row, rows.count - 1)), byExtendingSelection: false)
     }
 
     private func dismiss() {
         onCancel?()
         onCancel = nil
+        generation += 1
+        source?.paletteDidClose()
+        source = nil
         if let parent = sheetParent {
             parent.endSheet(self)
         } else {
@@ -142,7 +171,7 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
 
     private func activateSelectedRow() {
         let index = tableView.selectedRow
-        guard index >= 0, index < filtered.count else { return }
+        guard isVisible, index >= 0, index < filtered.count else { return }
         let item = filtered[index].item
         onCancel = nil
         dismiss()
@@ -152,11 +181,7 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
     }
 
     @objc private func rowClicked(_ sender: Any?) {
-        // Single-click only updates selection; activation is on Return / double-click.
-    }
-
-    @objc private func rowActivated(_ sender: Any?) {
-        activateSelectedRow()
+        if tableView.clickedRow >= 0 { activateSelectedRow() }
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -206,10 +231,21 @@ final class FuzzyPalettePanel: NSPanel, NSTextFieldDelegate, NSTableViewDelegate
         cell.identifier = identifier
         guard row < filtered.count else { return cell }
         let item = filtered[row].item
-        cell.titleField.stringValue = item.title
+        cell.titleField.attributedStringValue = item.styledTitle(font: cell.titleField.font ?? .systemFont(ofSize: 13))
         cell.subtitleField.stringValue = item.subtitle ?? ""
         cell.subtitleField.isHidden = (item.subtitle ?? "").isEmpty
         return cell
+    }
+}
+
+private extension PaletteItem {
+    func styledTitle(font: NSFont) -> NSAttributedString {
+        let styled = NSMutableAttributedString(string: title, attributes: [.font: font])
+        if let highlight, NSMaxRange(highlight) <= styled.length {
+            styled.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask), range: highlight)
+            styled.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: highlight)
+        }
+        return styled
     }
 }
 

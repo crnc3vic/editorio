@@ -81,6 +81,7 @@ extension AppDelegate {
         fileMenu.addItem(NSMenuItem(title: "Open…", action: #selector(NSDocumentController.openDocument(_:)), keyEquivalent: "o"))
         
         // Open Recent submenu
+        fileMenu.addResponderItem("Open Folder…", #selector(DocumentWindowController.openFolder(_:)), "o", [.command, .control])
         let openRecentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         let openRecentMenu = NSMenu(title: "Open Recent")
         openRecentMenu.delegate = RecentFilesMenu.shared
@@ -527,13 +528,6 @@ extension AppDelegate {
                               [.control, .shift])
         
         menu.addItem(NSMenuItem.separator())
-        
-        // NOTE: a "Split Editor" item used to live here. The split-pane
-        // implementation duplicated the document into a new window and
-        // shipped behind ⌘⇧L; it never reached parity with native
-        // multi-pane editing and was confusing in practice. Removed
-        // from the menu — `splitEditorPane(_:)` stays as dead code in
-        // `DocumentWindowController` for now, no UI surface exposes it.
         
         // Distraction-free (⌘⇧D)
         menu.addResponderItem("Distraction-Free Mode",

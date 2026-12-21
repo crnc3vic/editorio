@@ -325,9 +325,7 @@ class MarkdownRenderer {
                 // two lists differ in length on any document containing one,
                 // and `SplitAnchorMap.paired` would then reject the whole
                 // table and drop the reader back to proportional sync.
-                let title = heading.string
-                result.addAttributes(depth <= 1 ? [.editorioHeading: title, .editorioHeadingAnchor: title] : [.editorioHeading: title],
-                                     range: NSRange(location: startIndex, length: 1))
+                result.markHeading(heading.string, level: level, isTopLevel: depth <= 1, at: startIndex)
             }
             
         case .blockquote, .alert:

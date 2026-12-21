@@ -315,6 +315,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ sender: NSApplication, openFile filename: String) -> Bool {
         LaunchSessionRestore.shared.noteUserOpen()
         let url = URL(fileURLWithPath: filename)
+        if DocumentWindowController.isFolder(url) {
+            DocumentWindowController.openFolderInFront(url)
+            return true
+        }
         // Store bookmark for the parent directory so the sidebar can
         // enumerate it without TCC prompts on subsequent launches.
         SecurityScopedBookmarkManager.shared.storeBookmark(for: url.deletingLastPathComponent())
@@ -330,6 +334,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         var urls: [URL] = []
         for filename in filenames {
             let url = URL(fileURLWithPath: filename)
+            if DocumentWindowController.isFolder(url) {
+                DocumentWindowController.openFolderInFront(url)
+                continue
+            }
             let parentDir = url.deletingLastPathComponent()
             if bookmarkedDirs.insert(parentDir.path).inserted {
                 SecurityScopedBookmarkManager.shared.storeBookmark(for: parentDir)

@@ -376,7 +376,7 @@ extension SourceViewController {
         let lineLen = lineEnd - lineStart
         let targetCol = max(0, min((column ?? 1) - 1, lineLen))
         let target = lineStart + targetCol
-        let range = NSRange(location: target, length: 0)
+        let range = NSRange(location: target, length: min(length, lineLen - targetCol))
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)
     }

@@ -83,7 +83,9 @@ class ContentContainerViewController: NSViewController {
     /// `configure(for:)` is called by the window controller to set the actual kind.
     private(set) var documentKind: DocumentKind = .markdown
     
-    private(set) var isShowingSource = false
+    private(set) var isShowingSource = false {
+        didSet { if isShowingSource != oldValue { sidebarViewController?.outlineNeedsUpdate() } }
+    }
     private(set) var isShowingMinimap = true  // Minimap visible by default
     private(set) var isShowingSidebar = false // Sidebar hidden by default; toggled via ⌘B / ⌘\
 
@@ -589,6 +591,7 @@ class ContentContainerViewController: NSViewController {
             ctx.allowsImplicitAnimation = true
             view.layoutSubtreeIfNeeded()
         }
+        sidebarViewController?.sidebarDidBecomeVisible(isShowingSidebar)
         // Persist only the user's preferred WIDTH. Visibility is
         // intentionally *not* persisted (2026-05-21): the sidebar must
         // start hidden every launch and only appear when the user opts
@@ -598,25 +601,6 @@ class ContentContainerViewController: NSViewController {
             s.sidebarVisible = nil
             s.sidebarWidth = Double(self.sidebarPreferredWidth)
         }
-    }
-    
-    /// Sets the sidebar root directory (typically the parent directory of the
-    /// currently opened document). Ensures security-scoped access before
-    /// enumerating the directory contents.
-    ///
-    /// - Parameters:
-    ///   - url: Parent folder of the active document, or `nil` for
-    ///     untitled documents.
-    ///   - revealing: When non-nil, scrolls the sidebar to and
-    ///     selects the row matching this URL after the reload. Used
-    ///     when opening a file from a densely populated folder so
-    ///     the active file is visible without manual scrolling
-    ///     (2026-05-22 fix — see `SidebarViewController.setRoot`).
-    func setSidebarRoot(_ url: URL?, revealing fileURL: URL? = nil) {
-        if let url = url {
-            SecurityScopedBookmarkManager.shared.accessDirectory(url)
-        }
-        sidebarViewController?.setRoot(url, revealing: fileURL)
     }
     
     // MARK: - Document Kind Configuration
@@ -832,7 +816,7 @@ class ContentContainerViewController: NSViewController {
             isMemoryMapped: document.isMemoryMappedMode,
             previewDisabledForSize: document.markdownPreviewDisabledForSize))
         sourceViewController?.highlightLanguage = document.documentKind.highlightLanguage
-        setSidebarRoot(document.fileURL?.deletingLastPathComponent(), revealing: document.fileURL)
+        sidebarFollowsDocument(document.fileURL)
 
         // Reset the content hash so the swap proceeds even when the
         // new document's content matches the previous tab's by
@@ -2409,15 +2393,6 @@ extension ContentContainerViewController: SourceViewControllerDelegate {
         // keyboard navigation left a stale number on screen indefinitely.
         let position = controller.caretLineColumn
         statusBar?.updateLineNumber(position.line)
-    }
-}
-
-// MARK: - SidebarViewControllerDelegate
-
-extension ContentContainerViewController: SidebarViewControllerDelegate {
-
-    func sidebar(_ controller: SidebarViewController, didOpenFileAt url: URL) {
-        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
     }
 }
 

@@ -14,7 +14,7 @@ import Cocoa
 /// of the heavily-attributed rendered markdown content.
 /// Clicks, keys and the menu go to `PreviewInteraction`. Links use the custom
 /// `.editorioLinkURL` attribute, avoiding NSTextView's heavy `.link` processing.
-class PlainTextCopyTextView: NSTextView {
+class PlainTextCopyTextView: TopKeepingTextView {
 
     /// Flag to indicate mouse tracking (selection) is in progress.
     /// Scroll handlers check this to skip expensive work during selection.
