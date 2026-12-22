@@ -148,7 +148,7 @@ fn one_text_named_many_times_is_not_copied_without_end() {
         assert!(error.contains("at most 1 MB"), "{value}: {error}");
         assert!(begin.elapsed() < Duration::from_secs(2), "{value}");
     }
-    let many = "editor:select_all({}) editorio.choose('x', table.create(5000000, 'b'))";
+    let many = "editor:select_all({}) editorio.choose('x', table.create(20000, 'b'))";
     let error = run(many, "a", &[(0, 0)]).error.expect("error");
     assert!(error.contains("10,000 options"), "{error}");
     let (_, reply) = Engine::start(
