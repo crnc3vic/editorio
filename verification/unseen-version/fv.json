@@ -1,0 +1,128 @@
+{
+  "promise": "Autosave never overwrites a version of the file that the person has not seen, and a reload never replaces typed text without a question.",
+  "harm": "Somebody loses the work that another app, a sync service or a colleague just wrote to the file, or the words they just typed.",
+  "claim": "Every order of the modelled steps keeps the rules, for 4 versions of the file and 1 deletion. It says nothing about code that the model leaves out.",
+  "left_out": [
+    "Save As, renaming and moving the file",
+    "two windows with the same file",
+    "crash recovery",
+    "the read-only view of very large files"
+  ],
+  "assumes": [
+    "Editorio's steps on the main thread do not interleave with each other",
+    "a new version of the file has another modification date or size",
+    "the last look at the file and the rename of the new one over it are one step (they are under a millisecond apart)",
+    "NSDocument asks before a save by hand overwrites a file with another modification date"
+  ],
+  "covered": {
+    "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift": "d48a5464ef5a4b1700ce219608f0981fa083b09255c1e0907036d119750b34d2",
+    "Editorio/Editorio/Services/AutosaveManager.swift": "8012086feba58cbe958261cf73f6b66a1bf6536eb47eca66e0f1a79d30c9dc7d"
+  },
+  "model_only": "The real code needs AppKit windows and a Mac test run. The same paths run there as UnseenVersionTests.",
+  "checks": [
+    {
+      "name": "unseen-version",
+      "kind": "tlc",
+      "spec": "UnseenVersion.tla",
+      "cfg": "UnseenVersion.cfg",
+      "witnesses": [
+        "NeverAutosaves",
+        "NeverAsks",
+        "NeverChangesDuringTheQuestion",
+        "NeverChangesDuringTheRead",
+        "NeverChangesWhileTheSaveWaits",
+        "NeverDeletedWhileTheSaveWaits",
+        "NeverRefuses"
+      ],
+      "controls": [
+        {
+          "off": "OpenStampFirst",
+          "breaks": "NeverOverwritesUnseen",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "        let stamp = DiskStamp(of: url)\n        try read()"
+          }
+        },
+        {
+          "off": "StampFirst",
+          "breaks": "NeverOverwritesUnseen",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "            settle(stamp)\n        } else if hasOwnText {"
+          }
+        },
+        {
+          "off": "AskAboutTyping",
+          "breaks": "NeverLosesTyping",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "            askAboutConflict(stamp)"
+          }
+        },
+        {
+          "off": "AnswerIsForStamp",
+          "breaks": "NeverOverwritesUnseen",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "guard fileURL.flatMap(DiskStamp.init) == stamp else { return checkDisk() }"
+          }
+        },
+        {
+          "off": "RefusedIsUnseen",
+          "breaks": "NeverOverwritesUnseen",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "unreadableDiskStamp = stamp"
+          }
+        },
+        {
+          "off": "CheckAtWrite",
+          "breaks": "NeverOverwritesUnseen",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "if isAutosaving, hasUnseenDiskVersion"
+          }
+        },
+        {
+          "off": "GoneAtWrite",
+          "breaks": "NeverRecreates",
+          "anchor": {
+            "file": "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+            "text": "|| isFileGone { throw CocoaError(.userCancelled) }"
+          }
+        }
+      ],
+      "uncontrolled": [
+        {
+          "guard": "CheckAtStart",
+          "reason": "CheckAtWrite looks again right before the write and keeps the rule alone. This one saves the work and brings the question at once."
+        }
+      ]
+    }
+  ],
+  "rules_sha256": "b206abcb3cd9b2738afae90f1d5d54caf8b73886c3bab424eeee65830d21b1cd",
+  "baseline": {
+    "unseen-version": {
+      "broken": [],
+      "size": 10593,
+      "guards": {
+        "OpenStampFirst": "TRUE",
+        "StampFirst": "TRUE",
+        "AskAboutTyping": "TRUE",
+        "AnswerIsForStamp": "TRUE",
+        "RefusedIsUnseen": "TRUE",
+        "CheckAtStart": "TRUE",
+        "CheckAtWrite": "TRUE",
+        "GoneAtWrite": "TRUE"
+      }
+    }
+  },
+  "synced": {
+    "commit": "b5132f1",
+    "date": "2026-12-22",
+    "files": [
+      "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+      "Editorio/Editorio/Services/AutosaveManager.swift"
+    ]
+  }
+}
