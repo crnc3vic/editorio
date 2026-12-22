@@ -15,7 +15,7 @@
     "NSDocument asks before a save by hand overwrites a file with another modification date"
   ],
   "covered": {
-    "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift": "fb540f499b111883f9cdcb0d7aca1d92a3f527f45a25f0c364d99309a226a77c",
+    "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift": "151f87f48b76377149137cfffaf478fa1b57604450ae78254c9bf5c8ee34c587",
     "Editorio/Editorio/Services/AutosaveManager.swift": "1f0d13a1e88e5ebe8af35df9e4aa2aaee004f7e385c78bbc6a568e505f58bb12"
   },
   "model_only": "The real code needs AppKit windows and a Mac test run. The same paths run there as UnseenVersionTests.",
@@ -118,7 +118,7 @@
     }
   },
   "synced": {
-    "commit": "734f423",
+    "commit": "fc4069b",
     "date": "2026-12-22",
     "files": [
       "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
@@ -137,6 +137,13 @@
     {
       "date": "2026-12-22",
       "note": "writeToDisk tells the app about the save after the write, on the next turn of the main thread: no read, no write, no guard. replaceInPlace closes its own undo step inside the same step of the main thread, so a reload no longer marks the document as edited later. Every row of the coverage record still points to the same code.",
+      "code": [
+        "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift"
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "note": "The undo step that replaceInPlace closes moved into MarkdownDocument.asClosedUndoStep. Same step of the main thread, no read, no write, no guard: every row of the coverage record still points to the same code.",
       "code": [
         "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift"
       ]
