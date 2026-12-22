@@ -17,7 +17,7 @@ A search for `paypal` must find 1 of these: paypal, раураl, pаypal, ρaypa
 
 ## Мarkdown and Markdown
 
-[to the first](#мarkdown-and-markdown) · [apple.com](https://xn--80ak6aa92e.com) · [аррӏе.com](https://аррӏе.com)
+[to the first](#мarkdown-and-markdown) · [example.com](https://xn--80ak6aa92e.example) · [ехаmрlе.com](https://ехаmрlе.example)
 
 Marks that are not Markdown: ∗not em∗ ⁎⁎not bold⁎⁎ ＿no＿ ‐ ‑ ‒ – — ― − ﹣ － ˋcodeˋ ′code′ ❘ ｜ ＃ ♯ ⟦link⟧⟨url⟩
 

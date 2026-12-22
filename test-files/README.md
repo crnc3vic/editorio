@@ -218,7 +218,7 @@ One Unicode subject per file.
 | `ligatures-and-maths.md` | 1.3 KB | yes | Ligatures, maths alphabets, fractions, circled numbers, music, boxes. | source, preview, find, copy, word count |
 | `private-use-and-noncharacters.md` | 496 B | yes | Private use characters, noncharacters and code points that are not assigned. | source, preview, find, copy, autosave |
 | `line-separators.md` | 452 B | yes | U+2028, U+2029, U+0085, vertical tab and form feed. The app and other tools count such lines in different ways. | source, preview, split, minimap, find, go to line, copy |
-| `look-alikes.md` | 986 B | yes | Letters and marks of other scripts that look like Latin letters and Markdown marks. | source, preview, find, copy, word count |
+| `look-alikes.md` | 1000 B | yes | Letters and marks of other scripts that look like Latin letters and Markdown marks. | source, preview, find, copy, word count |
 | `fullwidth-markdown.md` | 823 B | yes | Full-width marks that look like Markdown and are not, next to the real marks. | source, preview, split, outline, find, copy, export, word count |
 | `anchors.md` | 3.3 KB | yes | Links to headings in 14 scripts, plain and percent-encoded, and three headings with one name. | preview, outline, export |
 | `every-block.md` | 51.6 KB | yes | Up to 32 characters of each Unicode block. Boxes for missing fonts are right; missing or moved text is not. | source, preview, outline, find, copy |
