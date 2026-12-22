@@ -64,6 +64,14 @@ final class StableScrollGeometry {
     /// When the width last changed: clip moves soon after are TextKit's
     /// re-layout, not the reader scrolling.
     var widthChangedAt: CFTimeInterval = 0
+    /// The text at the clip top after the last pass, as the model's y, and the clip then; and how
+    /// far a wheel moved the clip since (nil: not at all). See +Continuity.
+    var readerPlace: (modelY: CGFloat, clipY: CGFloat)?
+    var wheelStep: CGFloat?
+    /// The model does not describe the text or its wrap: a new one is on its way.
+    var isRebuilding = false
+    /// The clip's latest move, by whatever moved it.
+    var lastMove: CGFloat = 0
     /// Set while this object moves the clip itself.
     var isPlacing = false
     /// Snapshot source for rebuilds after edits (the editor's mirror).
@@ -90,6 +98,10 @@ final class StableScrollGeometry {
         NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification,
                                                object: scrollView.contentView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.noteScroll() }
+        }
+        NotificationCenter.default.addObserver(forName: NSScrollView.didLiveScrollNotification,
+                                               object: scrollView, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.noteWheel() }
         }
     }
 
@@ -143,6 +155,7 @@ final class StableScrollGeometry {
     private func invalidateBuilds() {
         buildGeneration &+= 1
         pendingModel = nil
+        isRebuilding = true
     }
 
     /// Font changed: row height and columns must be measured again.
@@ -153,9 +166,12 @@ final class StableScrollGeometry {
     }
 
     private func scheduleRebuild(after delay: TimeInterval) {
+        isRebuilding = true
         pendingRebuild?.cancel()
         let work = DispatchWorkItem { [weak self] in  // copy: the mirror keeps mutating
-            self.map { $0.rebuild(from: $0.textSnapshot().copy() as? NSString ?? "") }
+            guard let self else { return }
+            self.pendingRebuild = nil
+            self.rebuild(from: self.textSnapshot().copy() as? NSString ?? "")
         }
         pendingRebuild = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -182,9 +198,13 @@ final class StableScrollGeometry {
         // Bounds notifications also come from width changes and re-sizes; only
         // a vertical move is the reader scrolling (and defers a model install).
         guard let y = scrollView?.contentView.bounds.minY, abs(y - lastNotedClipY) >= 0.5 else { return }
+        lastMove = isPlacing ? 0 : y - lastNotedClipY
         lastNotedClipY = y
         lastScroll = CACurrentMediaTime()
-        guard !isPlacing else { return }
+        guard !isPlacing else {
+            readerPlace = nil  // put there on purpose: the next pass reads the new place
+            return
+        }
         pendingTarget = nil  // the reader moved on
         wantsEnd = false
         if now() - widthChangedAt > 0.5 { widthAnchor = nil }
@@ -208,6 +228,8 @@ final class StableScrollGeometry {
         let rewrapped = built.columns != model?.columns
         if rewrapped { endCorrection = 0 }
         model = built
+        isRebuilding = pendingRebuild != nil  // a build that a later change has already made old
+        readerPlace = nil  // the old model's y: the next pass reads it in this one
         applyHeight()
         restoreWidthAnchor(final: true)  // same wrap: nothing moves, the anchor ends
         textView?.needsLayout = true  // the end, if laid out, corrects the new height
@@ -250,8 +272,16 @@ final class StableScrollGeometry {
     private func viewportDidLayout() {
         guard let textView, let scrollView else { return }
         let layoutManager = textView.textKit2LayoutManager
-        guard let content = layoutManager.textContentManager,
-              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return }
+        guard let content = layoutManager.textContentManager else { return }
+        guard let viewport = layoutManager.textViewportLayoutController.viewportRange else {
+            // Below the last line: an empty page.
+            if let pending = pendingTarget {
+                forgetPlace()
+                return place(pending.offset, passesLeft: pending.passesLeft)
+            }
+            _ = keptPlace(clip: scrollView.contentView.bounds, hasText: false)
+            return
+        }
         if rowHeight == 0 { measureRowHeight(layoutManager, viewport) }
         if buildWaitsForWidth, currentColumns() != nil { scheduleRebuild(after: 0) }
         guard let modelHeight = paddedModelHeight, let height = documentHeight else { return }
@@ -260,6 +290,7 @@ final class StableScrollGeometry {
         Self.trace?("layout clip \(Int(clip.minY)) frame \(Int(textView.frame.height)) pending \(pendingTarget?.offset ?? -1) end \(wantsEnd)")
 
         if let pending = pendingTarget {
+            forgetPlace()
             place(pending.offset, passesLeft: pending.passesLeft)
             return
         }
@@ -267,9 +298,11 @@ final class StableScrollGeometry {
         // (where a narrower wrap's end can now be): hold the anchored line
         // instead of reading the end there.
         if let anchor = widthAnchor, now() - widthChangedAt < 0.5 {
+            forgetPlace()
             place(anchor, passesLeft: 3)
             return
         }
+        if keptPlace(clip: clip, hasText: true) { return }
         // The document's end is laid out, or the reader is at the bottom with
         // the end close below the laid-out text (TextKit placed it past the
         // modelled frame): the frame ends exactly there, and a reader at (or
@@ -279,6 +312,7 @@ final class StableScrollGeometry {
         // to TextKit's re-wrap), not a reader at the end.
         let atBottom = wantsEnd || (clip.maxY >= height - 0.5 && now() - widthChangedAt >= 1)
         let remaining = content.offset(from: viewport.endLocation, to: document.endLocation)
+        if remaining > 0, !wantsEnd { return growAhead(clip: clip) }
         guard remaining == 0 || atBottom, let layoutEnd = Self.endY(layoutManager, document) else { return }
         let end = layoutEnd + 2 * insetY  // view bottom: the text's end plus both insets
         Self.trace?("endcheck remaining \(remaining) end \(Int(end)) frame \(Int(height)) atBottom \(atBottom)")
@@ -303,6 +337,32 @@ final class StableScrollGeometry {
             applyHeight()
         }
         if atBottom || scrollView.contentView.bounds.maxY > textView.frame.height + 0.5 { pinToEnd() }
+    }
+
+    /// The model's y of the text at the clip top, the way into its paragraph included. It reads the
+    /// laid-out viewport: a question for a point can make TextKit estimate again.
+    func modelYAtTop(of clip: NSRect) -> CGFloat? {
+        guard let textView, let model else { return nil }
+        let layoutTop = max(0, clip.minY - insetY)
+        let textLayout = textView.textKit2LayoutManager
+        guard let content = textLayout.textContentManager,
+              let viewport = textLayout.textViewportLayoutController.viewportRange else { return nil }
+        var top: CGFloat?
+        textLayout.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            guard frame.maxY > layoutTop else {
+                return fragment.rangeInElement.endLocation.compare(viewport.endLocation) == .orderedAscending
+            }
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            let end = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.endLocation)
+            // A picture is one row in the model, however high it is.
+            let below = end >= model.length ? model.totalRows : model.rowsBefore(offset: end)
+            let rows = max(1, below - model.rowsBefore(offset: start))
+            let into = max(0, min(layoutTop - frame.minY, CGFloat(rows) * rowHeight))
+            top = y(forOffset: start).map { $0 + into }
+            return false
+        }
+        return top
     }
 
     /// The smallest per-row height among laid-out fragments — plain rows;

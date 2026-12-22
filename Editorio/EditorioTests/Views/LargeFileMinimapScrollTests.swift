@@ -149,7 +149,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
     // MARK: Windowed fixtures (TextKit 2 only misbehaves with real layout)
 
     @MainActor
-    private func makeWindowedEditor(sections: Int) -> (NSWindow, LargeFileEditorView, Int) {
+    func makeWindowedEditor(sections: Int, text: String? = nil) -> (NSWindow, LargeFileEditorView, Int) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         let editor = LargeFileEditorView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
@@ -163,7 +163,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
                               count: 1 + (i * 7919) % 13)
             parts.append("## Heading \(i)\n\n\(para)\n\n- item a\n- item b\n\n```swift\nlet x = \(i)\n```\n")
         }
-        let content = parts.joined(separator: "\n")
+        let content = text ?? parts.joined(separator: "\n")
         editor.setContent(content, document: nil as AnyObject?)
         editor.layoutSubtreeIfNeeded()
         let deadline = Date().addingTimeInterval(5)
@@ -178,7 +178,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
     /// (`textLayoutFragment(for: point)` can answer with a stale fragment from
     /// before a relocation, so it is not a sound oracle here.)
     @MainActor
-    private func topChar(_ editor: LargeFileEditorView) -> Int {
+    func topChar(_ editor: LargeFileEditorView) -> Int {
         let layoutManager = editor.editorView.textKit2LayoutManager
         guard let content = layoutManager.textContentManager,
               let viewport = layoutManager.textViewportLayoutController.viewportRange else { return -1 }
@@ -194,7 +194,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
 
     /// Whether the document's last line is inside the visible rect.
     @MainActor
-    private func showsDocumentEnd(_ editor: LargeFileEditorView) -> Bool {
+    func showsDocumentEnd(_ editor: LargeFileEditorView) -> Bool {
         let layoutManager = editor.editorView.textKit2LayoutManager
         guard let content = layoutManager.textContentManager,
               let viewport = layoutManager.textViewportLayoutController.viewportRange,
@@ -209,13 +209,13 @@ final class LargeFileMinimapScrollTests: XCTestCase {
     /// view stops moving. Returns the number of ticks sent.
     @MainActor
     @discardableResult
-    private func wheel(_ editor: LargeFileEditorView, up: Bool, onTick: (() -> Void)? = nil) -> Int {
+    func wheel(_ editor: LargeFileEditorView, up: Bool, by delta: Int32 = 300, onTick: (() -> Void)? = nil) -> Int {
         let clip = editor.editorScrollView.contentView
         var stalls = 0, ticks = 0
         while stalls < 10, ticks < 3000 {
             let before = clip.bounds.origin.y
             let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                wheel1: up ? 300 : -300, wheel2: 0, wheel3: 0)!
+                                wheel1: up ? delta : -delta, wheel2: 0, wheel3: 0)!
             editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             onTick?()
