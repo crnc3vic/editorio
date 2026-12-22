@@ -44,10 +44,12 @@ enum PreviewTextBackend {
 
     /// Length of `content` without its trailing newlines (LF / CR): the
     /// renderer's last block can leave one, which would show as an empty row.
+    /// A painted one belongs to a code block: without it the block's last line loses its background.
     static func trimmedLength(of content: NSAttributedString) -> Int {
         let str = content.string as NSString
         var end = str.length
-        while end > 0, str.character(at: end - 1) == 0x0A || str.character(at: end - 1) == 0x0D { end -= 1 }
+        while end > 0, str.character(at: end - 1) == 0x0A || str.character(at: end - 1) == 0x0D,
+              content.attribute(.backgroundColor, at: end - 1, effectiveRange: nil) == nil { end -= 1 }
         return end
     }
 }

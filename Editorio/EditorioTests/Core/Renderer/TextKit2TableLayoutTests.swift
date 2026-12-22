@@ -134,6 +134,14 @@ final class TextKit2TableLayoutTests: XCTestCase {
         XCTAssertEqual(softWrapsPerRow(table, width: TextKit2TableLayout.targetWidth + 40), [0, 0, 0, 0])
     }
 
+    func test_trimmedLength_keepsTheLastLineOfACodeBlock() throws {
+        let document = try MarkdownDocument(type: MarkdownDocument.markdownTypeName)
+        try document.read(from: Data("text\n\n```\ncode\n```\n".utf8), ofType: MarkdownDocument.markdownTypeName)
+        let rendered = try XCTUnwrap(document.renderedContent)
+        let kept = (rendered.string as NSString).substring(to: PreviewTextBackend.trimmedLength(of: rendered))
+        XCTAssertTrue(kept.contains("code\n"), kept.debugDescription)
+    }
+
     func test_trimmedLength_dropsOnlyTrailingLineBreaks() {
         let cases: [(String, Int)] = [("", 0), ("\n", 0), ("\r\n\n", 0), ("a", 1), ("a\n\r", 1), ("a \n", 2), ("\na", 2), ("a\u{2028}\n", 2)]
         for (text, expected) in cases {
