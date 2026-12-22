@@ -709,9 +709,6 @@ class MarkdownDocument: NSDocument {
     
     override func saveAs(_ sender: Any?) {
         syncContentFromSourceView()
-        #if DEBUG
-        NSLog("[SAVE] saveAs(_:) called — routing to window controller")
-        #endif
         
         // Route to the window controller's Save As which includes a file-type dropdown
         if let docWC = windowControllers.first as? DocumentWindowController {
