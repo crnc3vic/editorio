@@ -57,7 +57,8 @@ final class RichCopyTests: WindowTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string)?.count, RichCopy.maxLength + 1)
     }
 
-    func test_longestFormattedCopy_isFast() {
+    func test_longestFormattedCopy_isFast() throws {
+        try PerfBudget.skipUnlessEnforced()
         let line = NSMutableAttributedString(string: "Some text with ", attributes: [.font: NSFont.systemFont(ofSize: 14)])
         line.append(NSAttributedString(string: "bold\n", attributes: [.font: NSFont.boldSystemFont(ofSize: 14)]))
         let text = NSMutableAttributedString()

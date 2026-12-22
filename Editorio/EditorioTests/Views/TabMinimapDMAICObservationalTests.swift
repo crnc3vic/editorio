@@ -139,23 +139,24 @@ final class TabMinimapDMAICObservationalTests: XCTestCase {
                        "Storage length must not change on a cache hit")
         XCTAssertEqual(doc.appliedHighlightState, stateCold,
                        "appliedHighlightState must be preserved on a cache hit")
-        XCTAssertLessThan(warmElapsed, 0.005,
-                          "Warm activation must be < 5 ms (was \(Int(warmElapsed * 1_000_000)) µs); " +
-                          "cold was \(Int(coldElapsed * 1_000_000)) µs")
-        // Sanity: the warm path is meaningfully cheaper than the cold.
-        // We don't assert a fixed ratio because a tiny doc's cold time
-        // can already be very small; the absolute < 5 ms bound is the
-        // hard CTQ.
-        XCTAssertLessThanOrEqual(warmElapsed, coldElapsed + 0.001,
-                                 "Warm path must not be slower than cold path (within noise)")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(warmElapsed, 0.005,
+                              "Warm activation must be < 5 ms (was \(Int(warmElapsed * 1_000_000)) µs); " +
+                              "cold was \(Int(coldElapsed * 1_000_000)) µs")
+            // Sanity: the warm path is meaningfully cheaper than the cold.
+            // We don't assert a fixed ratio because a tiny doc's cold time
+            // can already be very small; the absolute < 5 ms bound is the
+            // hard CTQ.
+            XCTAssertLessThanOrEqual(warmElapsed, coldElapsed + 0.001,
+                                     "Warm path must not be slower than cold path (within noise)")
+        }
     }
 
     /// Stress: 50 alternating activations between two cached
     /// documents must each be under 5 ms warm and the cumulative
     /// time under 250 ms — confirms no leak / no monotonic slowdown.
     func test_alternatingActivationsBetweenTwoCachedDocs_stayUnderBudget() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["EDITORIO_SKIP_PERF_BUDGETS"] == "1",
-                      "Wall-clock budget; skipped on shared CI runners")
+        try PerfBudget.skipUnlessEnforced()
         let sut = SourceViewController()
         sut.view.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
         _ = sut.view

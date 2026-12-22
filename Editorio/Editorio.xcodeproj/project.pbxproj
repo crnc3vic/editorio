@@ -336,6 +336,7 @@
 		B7C8D9E0F1A2B3C4D5E6F70B /* ListKeystrokeFreezeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */; };
 		B7C8D9E0F1A2B3C4D5E6F70D /* LargeTierUndoFlushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */; };
 		A1D0C0DE5CA0000000000003 /* MinimapContentScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */; };
+		A1D0C0DE5CC0000000000001 /* PerfBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CC0000000000002 /* PerfBudget.swift */; };
 		A1D0C0DE5CB0000000000005 /* MinimapGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */; };
 		C647982FCEC9427EA231C230 /* SplitScrollFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D252701095D4F52AE026B1F /* SplitScrollFollower.swift */; };
 		00100000000000000000A201 /* SplitAnchorScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000A201 /* SplitAnchorScroll.swift */; };
@@ -770,6 +771,7 @@
 		5C0E1A2B3C4D5E6F70810002 /* StableHeightModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StableHeightModel.swift; path = Editorio/Views/Components/StableHeightModel.swift; sourceTree = SOURCE_ROOT; };
 		B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeTierUndoFlushTests.swift; sourceTree = "<group>"; };
 		A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapContentScanTests.swift; sourceTree = "<group>"; };
+		A1D0C0DE5CC0000000000002 /* PerfBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfBudget.swift; sourceTree = "<group>"; };
 		A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapGeometryTests.swift; sourceTree = "<group>"; };
 		B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListKeystrokeFreezeTests.swift; sourceTree = "<group>"; };
 		B7C8D9E0F1A2B3C4D5E6F704 /* LargeTierSwitchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeTierSwitchTests.swift; sourceTree = "<group>"; };
@@ -1306,6 +1308,7 @@
 				00T200000000000000000WI1,
 				00T200000000000000000A99,
 				00T200000000000000000P2D,
+				A1D0C0DE5CC0000000000002 /* PerfBudget.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -2049,6 +2052,7 @@
 				B7C8D9E0F1A2B3C4D5E6F70B /* ListKeystrokeFreezeTests.swift in Sources */,
 				B7C8D9E0F1A2B3C4D5E6F70D /* LargeTierUndoFlushTests.swift in Sources */,
 				A1D0C0DE5CA0000000000003 /* MinimapContentScanTests.swift in Sources */,
+				A1D0C0DE5CC0000000000001 /* PerfBudget.swift in Sources */,
 				A1D0C0DE5CB0000000000005 /* MinimapGeometryTests.swift in Sources */,
 				00T100000000000000HMPV,
 				00T100000000000000DDM1,

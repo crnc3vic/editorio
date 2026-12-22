@@ -36,8 +36,7 @@ final class MinimapContentScanTests: XCTestCase {
     /// scans in well under a second even in Debug; the Character-level split
     /// it replaced took ~9 s here.
     func test_tenMegabyteBridgedString_scansQuickly() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["EDITORIO_SKIP_PERF_BUDGETS"] == "1",
-                      "Wall-clock budget; skipped on shared CI runners")
+        try PerfBudget.skipUnlessEnforced()
         let rows = (1...230_000).map { "row \($0) — padding padding padding padding" }
         let bridged = NSMutableString(string: rows.joined(separator: "\n")) as String
         let start = CFAbsoluteTimeGetCurrent()

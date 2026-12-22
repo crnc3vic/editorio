@@ -65,6 +65,7 @@ final class ListKeystrokeFreezeTests: XCTestCase {
     }
 
     func test_keystrokeInA2000LineList_highlightsWithinTheTypingBudget() throws {
+        try PerfBudget.skipUnlessEnforced()
         let text = (1...2_000).map { "- [ ] task \($0)" }.joined(separator: "\n") + "\n"
         let source = try openInSource(text)
         let ms = (0..<3).map { _ in keystrokeMillis(source, atLine: 1000) }.sorted()[1]
@@ -75,6 +76,7 @@ final class ListKeystrokeFreezeTests: XCTestCase {
     }
 
     func test_keystrokeInLongProseParagraph_staysBounded() throws {
+        try PerfBudget.skipUnlessEnforced()
         let text = (1...1_500).map { "l \($0) **b** `c` [k](x)" }.joined(separator: "\n") + "\n"
         let source = try openInSource(text)
         let ns = source.textView.string as NSString

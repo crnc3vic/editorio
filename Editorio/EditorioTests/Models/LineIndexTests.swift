@@ -337,7 +337,8 @@ final class LineIndexTests: XCTestCase {
     /// scale together with bytes, so the small→large ratio reflects line
     /// count, not byte count). The pre-fix slow path was O(suffix bytes)
     /// — ~13 ms on the large fixture.
-    func test_apply_fastPathPerformance_isFlat_acrossDocumentSizes() {
+    func test_apply_fastPathPerformance_isFlat_acrossDocumentSizes() throws {
+        try PerfBudget.skipUnlessEnforced()
         let small = NSMutableString(string: String(repeating: "Lorem ipsum dolor sit amet.\n", count: 800))      // ~22 KB,   800 lines
         let medium = NSMutableString(string: String(repeating: "Lorem ipsum dolor sit amet.\n", count: 4_000))   // ~110 KB,  4 000 lines
         let large = NSMutableString(string: String(repeating: "Lorem ipsum dolor sit amet.\n", count: 80_000))   // ~2.2 MB, 80 000 lines

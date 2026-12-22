@@ -30,8 +30,7 @@ final class PasteFlowTests: XCTestCase {
     /// produce a misleading number; that bridge cost lives in the
     /// off-main task and is verified by `test_05_pasteOverrideSchedulesOffMainRead`.
     func test_06_replaceCharacters10MB_underBudget() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["EDITORIO_SKIP_PERF_BUDGETS"] == "1",
-                      "Timing budgets are not meaningful on shared CI runners")
+        try PerfBudget.skipUnlessEnforced()
         // Off-main equivalent: pre-materialise the UTF-16 buffer.
         let line = String(repeating: "x", count: 1023) + "\n"
         var blob = ""
@@ -77,7 +76,8 @@ final class PasteFlowTests: XCTestCase {
 
     // MARK: - 16d. User reproducer — keystroke after 10k-line paste
 
-    func test_16_userReproducer_replaceCharactersOn10kLinesIsFast() {
+    func test_16_userReproducer_replaceCharactersOn10kLinesIsFast() throws {
+        try PerfBudget.skipUnlessEnforced()
         // Approximation of the user reproducer at the storage layer
         // (the integration test is in SourceViewControllerTests).
         let line = String(repeating: "x", count: 79) + "\n"

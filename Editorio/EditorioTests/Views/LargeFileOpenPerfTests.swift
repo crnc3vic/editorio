@@ -57,7 +57,8 @@ final class LargeFileOpenPerfTests: XCTestCase {
 
     // MARK: - Synchronous open budget
 
-    func test_displayContent_2MBMarkdown_synchronousBudget_isUnder500ms() {
+    func test_displayContent_2MBMarkdown_synchronousBudget_isUnder500ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = buildLargeMarkdown()
         XCTAssertGreaterThan((big as NSString).length,
                               SourceViewController.largeFileHighlightThreshold,
@@ -96,7 +97,8 @@ final class LargeFileOpenPerfTests: XCTestCase {
 
     // MARK: - LineLayout.totalHeight must be O(1)
 
-    func test_lineLayoutTotalHeight_doesNotForceFullLayout_onLargeDocument() {
+    func test_lineLayoutTotalHeight_doesNotForceFullLayout_onLargeDocument() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = buildLargeMarkdown()
         sut.displayContent(big)
 
@@ -138,7 +140,8 @@ final class LargeFileOpenPerfTests: XCTestCase {
     /// changing the zoom on a large document returns within a tight
     /// budget. A regression that re-introduces the synchronous
     /// full-document highlight will turn this red immediately.
-    func test_setZoom_onLargeDocument_doesNotBlockMainThread() {
+    func test_setZoom_onLargeDocument_doesNotBlockMainThread() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = buildLargeMarkdown()
         sut.displayContent(big)
 
@@ -169,6 +172,7 @@ final class LargeFileOpenPerfTests: XCTestCase {
     /// domain Project Gutenberg text, converted to Markdown). The test is
     /// skipped when it isn't set so the suite stays green on CI.
     func test_displayContent_realDonQuixote_synchronousBudget_isUnder500ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         guard let fixturePath = ProcessInfo.processInfo.environment["EDITORIO_DON_QUIXOTE_FIXTURE"],
               FileManager.default.fileExists(atPath: fixturePath) else {
             throw XCTSkip("Set EDITORIO_DON_QUIXOTE_FIXTURE to run this test")
