@@ -72,6 +72,17 @@ def caret(app, *parts):
     check(left in allowed, f"Delete left {left!r}")
 
 
+RARE = {"han": "𠮷", "mathematics": "𝒜", "gothic": "𐌰", "cuneiform": "𒀀", "adlam": "𞤀", "music": "𝄞", "emoji": "😀"}
+
+
+@each(RARE, "scripts", "A character outside the first 65,536 of Unicode shows in the source ({})")
+def rare(app, char):
+    area = app.note(f"a{char}b\n")
+    start, end = area.bounds(0, 1), area.bounds(1 + units(char), 1)
+    gap = end[0] - start[0] - start[2] if char != RARE["adlam"] else abs(end[0] - start[0])
+    check(gap > 2, f"there is no room for {char} between a and b: {start}, {end}")
+
+
 @row("caret", "A click behind an emoji puts the caret behind it, never inside")
 def caret_click_emoji(app):
     text = "👩‍👩‍👧‍👦🇭🇷👍🏽e\u0301x"

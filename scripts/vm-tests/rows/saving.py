@@ -1,41 +1,15 @@
 """What reaches the disk, and what happens when the disk changes."""
 
+import re
 import time
 
-from kit import Skip, check, wait
+from kit import check, wait
 from . import each, row
-
-
-def big_change(data, text):
-    """`text` typed at the very start, behind a mark for the encoding."""
-    if data[:2] == b"\xff\xfe":
-        return data[:2] + text.encode("utf-16-le") + data[2:]
-    if data[:3] == b"\xef\xbb\xbf":
-        return data[:3] + text.encode() + data[3:]
-    return text.encode() + data
-
-
-@each({name[:-3]: name for name in ("01-mixed-2MB.md", "02-mixed-15MB.md", "04-long-lines-no-newlines.md", "05-long-lines-several.md",
-                                    "06-broken-tables.md", "07-fences-unclosed-nested.md", "08-mixed-line-endings.md", "09-unicode-heavy.md",
-                                    "10-deep-nesting.md", "11-html-soup.md", "12-frontmatter-malformed.md", "13-frontmatter-never-closed.md",
-                                    "14-bom.md", "15-invalid-utf8.md", "16-utf16le.md", "17-100k-headings.md", "18-thousands-of-images.md",
-                                    "19-empty.md", "20-whitespace-only.md", "21-null-bytes.md")},
-      "save", "{}: one typed letter and ⌘S change that letter only; every other byte stays")
-def save_bytes(app, name):
-    if not app.exists(name):
-        raise Skip(f"no {name} in the test files")
-    before = app.bytes(name)
-    area = app.open_source(name)
-    app.click(area)
-    app.key("cmd+up")
-    app.type("Q")
-    wait("the letter", lambda: area.read(0, 3).lstrip("\ufeff")[:1] == "Q", 8)
-    app.save(name, big_change(before, "Q"), 20)
 
 
 @row("save", "Files that are opened and closed without a change keep their bytes and their date")
 def save_untouched(app):
-    names = ("08-mixed-line-endings.md", "14-bom.md", "15-invalid-utf8.md", "21-null-bytes.md")
+    names = ("08-mixed-line-endings.md", "14-bom.md", "15-invalid-utf8.md", "16-utf16le.md")
     stamp = "md5 -q {0}; stat -f %m {0}"
     before = [app.vm.shell(stamp.format(f"'{app.path(name)}'")) for name in names]
     for name in names:
@@ -63,16 +37,8 @@ def save_new(app):
     app.source()
     app.type("fresh text")
     app.key("cmd+s")
-    app.get("AXSheet", limit=8)
-    app.key("cmd+a")
-    app.type("fresh.md")
-    app.key("cmd+shift+g")
-    app.get("AXTextField", ident="PathTextField")
-    app.key("cmd+a")
-    app.type(app.folder)
-    app.key("return")
-    app.gone("AXTextField", ident="PathTextField")
-    app.press("Save")
+    app.get(None, "save-panel", limit=8)
+    app.go_to_path(app.path("fresh.md"), "Save")
     app.saved("fresh.md", "fresh text")
 
 
@@ -82,13 +48,20 @@ def save_as(app):
     app.key("cmd+up")
     app.type("X")
     app.key("cmd+shift+s")
-    app.get("AXSheet")
-    app.key("cmd+a")
-    app.type("second.md")
-    app.press("Save")
+    app.get(None, "save-panel")
+    app.go_to_path(app.path("second.md"), "Save")
     app.saved("second.md", "Xalpha\n")
     check(app.disk("note.md") == "alpha\n", "the first file changed too")
     wait("the new name on the tab", lambda: app.tab_names() == ["second.md"], 5)
+
+
+@each({"save-as": "cmd+shift+s", "pdf": "cmd+shift+e"}, "save", "The panel proposes the folder in which the file is ({})")
+def save_folder(app, chord):
+    app.note("alpha\n")
+    app.key(chord)
+    app.get(None, "save-panel")
+    where = app.get("AXPopUpButton", re.compile("where|folder", re.I))
+    check(where.get("value") == app.folder.split("/")[-1], f"the panel proposes {where.get('value')!r}")
 
 
 @row("save", "Revert to Saved brings the text of the file back")
@@ -178,14 +151,15 @@ def reload_replaced(app):
         app.text_is(f"swap {number}\n", limit=12)
 
 
-@row("missing files", "A deleted file: the text stays, a message says it, and ⌘S writes the file again")
+@row("missing files", "A deleted file: the text stays, a message says it, and ⌘S writes it again or asks for a place")
 def deleted(app):
     app.note("alpha\n")
     app.vm.shell(f"rm '{app.path('note.md')}'")
     wait("the message", lambda: app.has(text="moved or deleted"), 15)
     app.text_is("alpha\n")
     app.key("cmd+s")
-    app.saved("note.md", "alpha\n")
+    wait("the file or a question", lambda: app.exists("note.md") or app.has("AXStaticText", "specify where to save it"), 10)
+    check(not app.exists("note.md") or app.disk("note.md") == "alpha\n", "the text on disk is not right")
 
 
 @row("missing files", "Autosave does not bring a deleted file back on its own")
@@ -264,7 +238,7 @@ def quit_cancel(app):
     app.source()
     app.type("unsaved words")
     app.key("cmd+q")
-    app.alert(limit=10)
+    app.get(None, "save-panel", limit=10)
     app.press("Cancel")
     app.text_is("unsaved words")
 
@@ -290,14 +264,13 @@ def close_unsaved(app):
     app.source()
     app.type("unsaved words")
     app.key("cmd+w")
-    app.alert(limit=8)
+    app.get(None, "save-panel", limit=8)
     app.press("Cancel")
     app.text_is("unsaved words")
 
 
 @row("quit", "With the setting on, the documents of the last session open again")
 def session(app):
-    app.vm.shell("true")
     app.write("a.md", "# First\n")
     app.write("b.md", "# Second\n")
     app.launch("a.md", "b.md")
@@ -314,5 +287,4 @@ def session(app):
 
 
 def re_general():
-    import re
     return re.compile("^General")

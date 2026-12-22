@@ -3,10 +3,12 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHARE = "/Volumes/My Shared Files/vmtests"
@@ -297,7 +299,7 @@ class App:
 
     def launch(self, *files, wait_window=True, limit=40):
         """Starts the app, or hands it files, the way Finder does."""
-        names = " ".join(f"'{self.path(file)}'" for file in files)
+        names = " ".join(shlex.quote(self.path(file)) for file in files)
         self.vm.shell(f"open -a \"$HOME/Applications/Editorio.app\" {names} </dev/null >/dev/null 2>&1")
         wait("the app runs", self.find_pid, limit)
         if wait_window:
@@ -327,7 +329,7 @@ class App:
     def bytes(self, name):
         """The bytes of a file on the VM's disk."""
         shared = self.vm.fresh(".out")
-        self.vm.shell(f"cp '{self.path(name)}' '{SHARE}/{shared}'")
+        self.vm.shell(f"cp {shlex.quote(self.path(name))} '{SHARE}/{shared}'")
         target = os.path.join(self.vm.share, shared)
         with open(target, "rb") as file:
             content = file.read()
@@ -343,12 +345,12 @@ class App:
         shared = self.vm.fresh(".in")
         with open(os.path.join(self.vm.share, shared), "wb") as file:
             file.write(content)
-        self.vm.shell(f"mkdir -p \"$(dirname '{self.path(name)}')\" && cat '{SHARE}/{shared}' {'>>' if append else '>'} '{self.path(name)}'")
+        self.vm.shell(f"mkdir -p \"$(dirname {shlex.quote(self.path(name))})\" && cat '{SHARE}/{shared}' {'>>' if append else '>'} {shlex.quote(self.path(name))}")
         os.remove(os.path.join(self.vm.share, shared))
         return name
 
     def exists(self, name):
-        return self.vm.ask("shell", command=f"test -e '{self.path(name)}'")["code"] == 0
+        return self.vm.ask("shell", command=f"test -e {shlex.quote(self.path(name))}")["code"] == 0
 
     # The accessibility tree
 
@@ -437,6 +439,7 @@ class App:
         for chord in chords:
             *mods, key = chord.split("+") if chord != "+" else ["+"]
             self.vm.ask("key", key=key, mods=mods, times=times)
+            time.sleep(0.03)
 
     def type(self, text, **more):
         self.vm.ask("type", text=text, limit=90 + len(text) / 20, **more)
@@ -466,12 +469,18 @@ class App:
         self.click(item)
 
     def open_menu(self, *path, limit=8):
-        """Opens the menus above the last name and gives its item back."""
-        self.click(self.menu_item(path[0], bar=True, limit=limit))
-        for step in path[1:-1]:
+        """Opens the menus above the last name, points at its item and gives it back."""
+        last = self.menu_item(path[0], bar=True, limit=limit)
+        self.click(last)
+        for depth, step in enumerate(path[1:]):
             item = self.menu_item(step, limit=limit)
-            self.click(item)
-        return self.menu_item(path[-1], limit=limit)
+            # Straight down from the bar, or straight across into a submenu: the way there must not cross another menu.
+            self.move((last.center[0], item.center[1]) if depth == 0 else (item.center[0], last.center[1]))
+            self.move(item)
+            if depth < len(path) - 2:
+                self.click(item)
+            last = item
+        return last
 
     def menu_item(self, name, bar=False, limit=8):
         role = "AXMenuBarItem" if bar else "AXMenuItem"
@@ -491,12 +500,6 @@ class App:
     def menu_nodes(self):
         answer = self.vm.ask("tree", pid=self.pid, max=4000, skip=["AXWindow"])
         return [Node(node) for node in answer["nodes"]]
-
-    def menu_state(self, *path):
-        """The item's title, mark and whether it is on, without a click on it."""
-        item = self.open_menu(*path)
-        self.key("escape", "escape")
-        return item
 
     # Pictures
 
@@ -519,7 +522,7 @@ class App:
     # Editorio
 
     def wait_tab(self, name, limit=40):
-        stem = os.path.splitext(name)[0]
+        stem = unicodedata.normalize("NFC", os.path.splitext(name)[0])  # a disk may keep letters and their marks apart
 
         def probe():
             nodes = self.look()
@@ -528,7 +531,7 @@ class App:
                     words = " ".join(str(item["value"]) for item in nodes if item.role == "AXStaticText" and self.inside(item, node) and item.get("value"))
                     if stem in words:
                         raise Final(f"a message came instead of {name}: {words}")
-            return self.has(text=stem, fresh=False)
+            return any(stem in unicodedata.normalize("NFC", node.text) for node in nodes)
         return wait(f"a tab or window for {name}", probe, limit)
 
     def status(self):
@@ -591,7 +594,7 @@ class App:
         seen = []
 
         def probe():
-            seen[:] = [self.bytes(name)]
+            seen[:] = [self.bytes(name) if self.exists(name) else b"(no file)"]
             return seen[0] == expected
         try:
             wait("the file on disk", probe, limit)

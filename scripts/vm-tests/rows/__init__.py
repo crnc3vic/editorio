@@ -33,4 +33,4 @@ def call(function, values, app):
     return function(app, *values)
 
 
-from . import opening, tabs, views, writing, scripts, scrolling, minimap, searching, markdown, sharing, saving, looks, system, performance  # noqa: E402,F401
+from . import opening, files, tabs, views, writing, scripts, scrolling, minimap, searching, markdown, sharing, saving, looks, system, performance  # noqa: E402,F401

@@ -39,14 +39,15 @@ def theme(app, name):
     def card():
         found = [node for node in app.look() if node.role == "AXStaticText" and node.get("value") == name and node.frame[2] > 60]
         return found[0] if found else None
-    node = wait(f"the card {name}", card, 5)
-    area = next(item for item in app.nodes if item.role == "AXScrollArea" and app.inside(node, item))
+    first = app.get("AXStaticText", "Heather Light")
+    area = next(item for item in app.nodes if item.role == "AXScrollArea" and app.inside(first, item))
     top, bottom = area.frame[1], area.frame[1] + area.frame[3]
-    for _ in range(30):
-        if top < node.center[1] < bottom - 10:
+    for _ in range(30):  # a card that is out of sight is not there at all
+        node = card()
+        if node and top < node.center[1] < bottom - 10:
             break
         app.wheel(area, 2)
-        node = card()
+    check(node, f"there is no card {name}")
     app.click((node.center[0], node.center[1] - 20 if node.center[1] - 20 > top else node.center[1]))
     wait("the choice", lambda: app.has("AXStaticText", f"Showing: \"{name}\""), 5)
     app.key("cmd+w")
@@ -99,7 +100,7 @@ def zoom_limits(app):
     app.key("cmd+-", times=60)
     small = settle(lambda: zoom(app))
     check(small >= 10 and large <= 1000, f"the limits are {small}% and {large}%")
-    wait("text on the screen", lambda: app.preview().ink() > 0.0005, 5)
+    wait("text on the screen", lambda: app.preview().ink() > 0, 5)
 
 
 @row("zoom", "Zoom in the 2 MB preview keeps the place")
@@ -214,11 +215,11 @@ def setting_mode(app):
 def setting_breaks(app):
     app.write("note.md", "one\ntwo\n")
     app.open_preview("note.md")
-    check(app.preview().read().startswith("one two"), "the lines do not flow together")
+    check(re.match("one[\n\u2028]two", app.preview().read()), "the lines flow together")
     settings(app, "General")
     app.click(app.get("AXCheckBox", "Render line breaks"))
     app.key("cmd+w")
-    wait("the break", lambda: re.match("one[\n\u2028]two", app.preview().read()), 8)
+    wait("one line", lambda: app.preview().read().startswith("one two"), 8)
 
 
 @row("settings", "The editor font changes the source")

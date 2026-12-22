@@ -2,7 +2,7 @@
 
 import time
 
-from kit import check, settle, wait
+from kit import Fault, check, settle, wait
 from . import each, row
 
 BIG = {"2MB": "01-mixed-2MB.md", "15MB": "02-mixed-15MB.md", "60MB": "03-mixed-60MB.md"}
@@ -22,7 +22,10 @@ def at_end(app, area, words):
     """The last words of the file are on the screen."""
     def probe():
         start, length = area.visible
-        return words in area.read(start, length)
+        try:
+            return words in area.read(start, length)
+        except Fault:  # the editor of a large file changed its part of the text just now
+            return False
     return probe
 
 

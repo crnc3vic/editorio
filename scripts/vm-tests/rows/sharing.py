@@ -2,7 +2,7 @@
 
 import re
 
-from kit import check, wait
+from kit import check, settle, wait
 from . import each, row
 
 RICH = "# Title\n\nsome **bold** and *slanted* [link](https://example.com/)\n\n- one\n- two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n"
@@ -14,11 +14,10 @@ def copy_rich(app):
     app.click(app.open_preview("note.md"))
     app.key("cmd+a")
     board = app.copied()
-    html = board["html"] or ""
-    for part in ("<h1", "<strong>", "<em>", 'href="https://example.com/"', "<li>", "<td"):
-        check(part in html or part.replace("strong", "b").replace("em>", "i>") in html, f"{part} is not in the copied HTML")
+    html = app.vm.shell("pbpaste -Prefer rtf | textutil -stdin -convert html -stdout")
+    for part in ("<b>", "<i>", 'href="https://example.com/"', "<li", "<td"):
+        check(part in html, f"{part} is not in the copied rich text")
     check("some bold and slanted link" in board["text"], f"the copied text is {board['text'][:80]!r}")
-    check(board["rtf"] > 0, "no rich text is on the pasteboard")
 
 
 @row("copy", "Text copied from the preview arrives in TextEdit")
@@ -83,8 +82,8 @@ def pdf(app, name):
     if app.has("AXButton", "Export Without Images"):
         app.press("Export Without Images")
         wait("the save panel", lambda: app.has("AXSheet", "save-panel"), 20)
-    app.press("Save")
     target = name.rsplit(".", 1)[0] + ".pdf"
+    app.go_to_path(app.path(target), "Save")
     wait("the PDF", lambda: app.exists(target), 90)
     return wait("a finished PDF", lambda: app.vm.ask("pdf", path=app.path(target), limit=120), 60)
 
@@ -136,14 +135,14 @@ def print_panel(app):
     app.text_is(RICH)
 
 
-@each({"txt": "Plain Text", "py": "Python"}, "export", "Save As… with another format writes the file with that ending ({})")
-def save_as_format(app, title):
+@each({"txt": ("txt", "Plain Text"), "py": ("py", "Python"), "html": ("html", "HTML")}, "export", "Save As… with another format writes the file with that ending ({})")
+def save_as_format(app, ending, title):
     app.note("alpha\n")
     app.key("cmd+shift+s")
     app.click(app.get("AXPopUpButton", re.compile("Markdown")))
-    item = wait("the format", lambda: next((node for node in app.look() if node.role == "AXMenuItem" and title in node.text), None), 5)
-    ending = re.search(r"\(\.(\w+)\)", item.text).group(1)
+    item = wait("the format", lambda: next((node for node in app.look() if node.role == "AXMenuItem" and title in node.text), None), 10)
     app.vm.ask("action", id=item["id"], name="AXPress")
-    wait("the new ending", lambda: app.has("AXTextField", f"note.{ending}"), 5)
-    app.press("Save")
+    name = settle(lambda: app.get("AXTextField", "note.")["value"])
+    check(name == f"note.{ending}", f"{title} makes the name {name}")
+    app.go_to_path(app.path(f"note.{ending}"), "Save")
     app.saved(f"note.{ending}", "alpha\n")

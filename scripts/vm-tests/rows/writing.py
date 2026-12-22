@@ -1,5 +1,7 @@
 """Typing and the editing commands."""
 
+import re
+
 from kit import check, units, wait
 from . import each, row
 
@@ -60,10 +62,21 @@ def write_menu(app):
     app.menu("Edit", "Cut")
     app.text_is("")
     app.menu("Edit", "Paste")
-    app.menu("Edit", "Paste")
-    app.text_is("alpha beta\nalpha beta\n")
-    app.menu("Edit", "Undo")
     app.text_is("alpha beta\n")
+    app.menu("Edit", "Undo")
+    app.text_is("")
+    app.menu("Edit", "Redo")
+    app.text_is("alpha beta\n")
+
+
+@row("writing", "Undo takes back one paste at a time")
+def write_undo_pastes(app):
+    app.note("")
+    for number in (1, 2):
+        app.paste(f"paste {number}\n")
+        app.text_is("".join(f"paste {count}\n" for count in range(1, number + 1)))
+    app.key("cmd+z")
+    app.text_is("paste 1\n")
 
 
 @row("writing", "Text selected with the mouse is replaced by what is typed")
@@ -102,18 +115,18 @@ FORMATS = {"bold": ("Bold", "alpha **beta** gamma\n"), "italic": ("Italic", ("al
            "strikethrough": ("Strikethrough", "alpha ~~beta~~ gamma\n"), "code": ("Inline Code", "alpha `beta` gamma\n"),
            "heading-1": ("Heading 1", "# alpha beta gamma\n"), "heading-3": ("Heading 3", "### alpha beta gamma\n"),
            "bullets": ("Bulleted List", "- alpha beta gamma\n"), "numbers": ("Numbered List", "1. alpha beta gamma\n"),
-           "tasks": ("Task List", "- [ ] alpha beta gamma\n"), "quote": ("Quote", "> alpha beta gamma\n")}
+           "tasks": ("Task List", "- [ ] alpha beta gamma\n", "- alpha beta gamma\n"), "quote": ("Quote", "> alpha beta gamma\n")}
 
 
 @each(FORMATS, "format", "The Format menu makes the text {}, a second time takes it off, and Undo works")
-def format(app, title, expected):
+def format(app, title, expected, off="alpha beta gamma\n"):
     expected = (expected,) if isinstance(expected, str) else expected
     area = app.note("alpha beta gamma\n")
     area.click("beta", count=2)
     app.menu("Format", title)
     wait(f"{title} in the source", lambda: area.read() in expected, 5)
     app.menu("Format", title)
-    app.text_is("alpha beta gamma\n")
+    app.text_is(off)
     app.key("cmd+z")
     wait("the format again", lambda: area.read() in expected, 5)
 
@@ -155,7 +168,7 @@ def paste_link(app):
     app.text_is("alpha [beta](https://example.com/a?b=1) gamma\n")
 
 
-@row("writing", "Select Line, Select Next Occurrence and Toggle Comment")
+@row("writing", "Select Line selects the line; Next Occurrence selects more places, and typing changes all of them")
 def write_commands(app):
     area = app.note("one two\none three\n")
     area.click("two")
@@ -180,12 +193,14 @@ def write_comment(app):
     app.text_is("x = 1\ny = 2\n")
 
 
-@row("writing", "Tab indents a list item, ⇧Tab brings it back")
+@row("writing", "Tab with two selected lines indents them, and \u21e7Tab takes the indent back")
 def write_tab(app):
     area = app.note("- one\n- two\n")
-    area.click("two")
+    app.key("cmd+up", "shift+down", "shift+down")
+    wait("the selected lines", lambda: area.selected == "- one\n- two\n", 5)
     app.key("tab")
-    wait("the indent", lambda: area.read().split("\n")[1].startswith((" ", "\t")) and area.read().strip().endswith("- two"), 5)
+    wait("the text after Tab", lambda: area.read() != "- one\n- two\n", 5)
+    check(re.fullmatch(r"([ \t]+)- one\n\1- two\n", area.read()), f"the text is {area.read()!r}")
     app.key("shift+tab")
     app.text_is("- one\n- two\n")
 

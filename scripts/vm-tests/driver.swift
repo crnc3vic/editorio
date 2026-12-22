@@ -109,10 +109,16 @@ func tree(_ request: JSON) throws -> JSON {
         elements[index] = item
         nextElement += 1
         nodes.append(node)
-        if skipped.contains(role) || role == "AXTextArea" { continue }
+        if skipped.contains(role) { continue }
         var total: CFIndex = 0
         AXUIElementGetAttributeValueCount(item, kAXChildrenAttribute as CFString, &total)
         guard total > 0 else { continue }
+        if role == "AXTextArea" {  // its open context menu, and not its hundreds of links and images
+            var last: CFArray?
+            AXUIElementCopyAttributeValues(item, kAXChildrenAttribute as CFString, total - 1, 1, &last)
+            for child in (last as? [AXUIElement]) ?? [] where attribute(child, kAXRoleAttribute) as? String == "AXMenu" { queue.append((child, index, depth + 1)) }
+            continue
+        }
         var children: CFArray?
         AXUIElementCopyAttributeValues(item, kAXChildrenAttribute as CFString, 0, min(total, childLimit), &children)
         for child in ((children as? [AXUIElement]) ?? []).reversed() { queue.append((child, index, depth + 1)) }
@@ -170,7 +176,8 @@ func press(_ code: CGKeyCode, _ mods: [String], times: Int = 1) {
     }
     let moves = (115...126).contains(code) && code != 118 && code != 120 && code != 122
     let extra: CGEventFlags = moves ? [.maskSecondaryFn, .maskNumericPad] : []
-    for _ in 0..<times {
+    for round in 0..<times {
+        if round > 0 { pause(0.03) }  // as a held key repeats
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
             event?.flags = held.union(extra)
@@ -521,6 +528,7 @@ while let line = readLine() {
     var reply: JSON
     do { reply = try autoreleasepool { try answer(request) } } catch { reply = ["error": "\(error)"] }
     if reply["ok"] == nil { reply["ok"] = reply["error"] == nil }
+    if let text = reply["value"] as? String { reply["value"] = String(decoding: text.utf16, as: UTF16.self) }  // half a character is not JSON
     var data = (try? JSONSerialization.data(withJSONObject: reply)) ?? Data("{\"ok\":false,\"error\":\"answer is not JSON\"}".utf8)
     // The guest agent's pipe breaks on long answers: those go through the shared folder.
     if data.count > 30_000, let path = request["spill"] as? String {

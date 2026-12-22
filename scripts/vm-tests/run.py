@@ -23,9 +23,11 @@ HOME = "$HOME/vm-tests"
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", help="the built Editorio.app")
-    parser.add_argument("--files", help="the folder of Markdown test files")
+    parser.add_argument("--files", default=os.path.join(kit.HERE, "..", "..", "test-files"),
+                        help="the folder of Markdown test files with its manifest.json (default: test-files in the repository)")
     parser.add_argument("--rows", nargs="*", default=["*"], metavar="PATTERN",
                         help="rows to run, by id or area, with * as a wildcard (default: all)")
+    parser.add_argument("--skip", nargs="*", default=[], metavar="PATTERN", help="rows to leave out, by id or area")
     parser.add_argument("--image", default=os.environ.get("VM_TEST_IMAGE"), help="the Tart image to clone (or VM_TEST_IMAGE)")
     parser.add_argument("--out", default="build/vm-tests", help="where the results go (default: build/vm-tests)")
     parser.add_argument("--list", action="store_true", help="show the rows and stop")
@@ -34,11 +36,15 @@ def arguments():
     return parser.parse_args()
 
 
-def chosen(patterns):
-    for pattern in patterns:
-        if not any(fnmatch.fnmatch(row.id, pattern) or fnmatch.fnmatch(row.area, pattern) for row in rows.ALL):
+def matches(row, patterns):
+    return any(fnmatch.fnmatch(row.id, pattern) or fnmatch.fnmatch(row.area, pattern) for pattern in patterns)
+
+
+def chosen(patterns, skipped):
+    for pattern in patterns + skipped:
+        if not any(matches(row, [pattern]) for row in rows.ALL):
             sys.exit(f"no row is called {pattern}; see --list")
-    return [row for row in rows.ALL if any(fnmatch.fnmatch(row.id, pattern) or fnmatch.fnmatch(row.area, pattern) for pattern in patterns)]
+    return [row for row in rows.ALL if matches(row, patterns) and not matches(row, skipped)]
 
 
 def build_driver(target):
@@ -49,11 +55,13 @@ def install(vm, app, files):
     """Puts the app and the files on the VM's own disk. Each row then works on a copy of the files."""
     stamp = str(int(time.time()))
     subprocess.run(["ditto", "-c", "-k", "--keepParent", app, os.path.join(vm.share, f"app-{stamp}.zip")], check=True)
-    shutil.copytree(files, os.path.join(vm.share, f"files-{stamp}"), ignore=shutil.ignore_patterns("*.py", "generator", "__pycache__"))
-    vm.shell(f"pkill -9 -x Editorio; rm -rf {HOME} && mkdir -p {HOME} \"$HOME/Applications\" && rm -rf \"$HOME/Applications/Editorio.app\" && "
-             f"ditto -x -k '{kit.SHARE}/app-{stamp}.zip' \"$HOME/Applications\" && cp -R '{kit.SHARE}/files-{stamp}' {HOME}/master", limit=300)
+    # An archive, because a shared folder does not carry every file name.
+    subprocess.run(["tar", "-c", "-f", os.path.join(vm.share, f"files-{stamp}.tar"), "--exclude", "*.py", "--exclude", "generator", "--exclude", "__pycache__",
+                    "-C", files, "."], check=True, env={**os.environ, "COPYFILE_DISABLE": "1"})
+    vm.shell(f"pkill -9 -x Editorio; rm -rf {HOME} && mkdir -p {HOME}/master \"$HOME/Applications\" && rm -rf \"$HOME/Applications/Editorio.app\" && "
+             f"ditto -x -k '{kit.SHARE}/app-{stamp}.zip' \"$HOME/Applications\" && tar -x -f '{kit.SHARE}/files-{stamp}.tar' -C {HOME}/master", limit=300)
     os.remove(os.path.join(vm.share, f"app-{stamp}.zip"))
-    shutil.rmtree(os.path.join(vm.share, f"files-{stamp}"))
+    os.remove(os.path.join(vm.share, f"files-{stamp}.tar"))
     vm.shell("defaults write -g AppleShowScrollBars Always; defaults write com.apple.dock autohide -bool true; killall Dock")
 
 
@@ -126,15 +134,16 @@ def write_report(out, results):
 
 def main():
     options = arguments()
-    plan = chosen(options.rows)
+    rows.files.add(options.files)
+    plan = chosen(options.rows, options.skip)
     if options.list:
         for row in plan:
             print(f"{row.id:34} {row.area:12} {row.must}")
         return 0
     if not options.vm and not options.image:
         sys.exit("name the Tart image to clone with --image or VM_TEST_IMAGE")
-    if not options.vm and not (options.app and options.files):
-        sys.exit("--app and --files are needed for a new VM")
+    if not options.vm and not options.app:
+        sys.exit("--app is needed for a new VM")
 
     out = os.path.abspath(options.out)
     pictures = os.path.join(out, "pictures")
@@ -149,7 +158,7 @@ def main():
         rights = vm.ask("status")
         if not (rights["trusted"] and rights["screen"]):
             raise kit.Broken("the VM's guest agent needs the Accessibility and Screen Recording rights: see README.md")
-        if options.app and options.files:
+        if options.app:
             install(vm, options.app, options.files)
         folder = vm.shell(f"echo {HOME}/work").strip()
         for number, row in enumerate(plan, 1):

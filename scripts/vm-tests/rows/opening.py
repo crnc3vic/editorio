@@ -3,13 +3,9 @@
 import re
 import time
 
-from kit import Skip, check, settle, wait
+from kit import check, settle, wait
 from . import each, row
 
-FILES = ["01-mixed-2MB.md", "02-mixed-15MB.md", "03-mixed-60MB.md", "04-long-lines-no-newlines.md", "05-long-lines-several.md",
-         "06-broken-tables.md", "07-fences-unclosed-nested.md", "08-mixed-line-endings.md", "09-unicode-heavy.md", "10-deep-nesting.md",
-         "11-html-soup.md", "12-frontmatter-malformed.md", "13-frontmatter-never-closed.md", "14-bom.md", "15-invalid-utf8.md",
-         "16-utf16le.md", "17-100k-headings.md", "18-thousands-of-images.md", "19-empty.md", "20-whitespace-only.md", "21-null-bytes.md"]
 SMALL = "14-bom.md"
 
 
@@ -35,7 +31,7 @@ def finder(app, name):
 def open_from_finder(app):
     app.vm.shell("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister "
                  "-f \"$HOME/Applications/Editorio.app\"")
-    app.vm.shell(f"rm -rf '{app.folder}'/[0-9]*; true")
+    app.vm.shell(f"rm -rf '{app.folder}'/*; true")
     app.write("note.md", "# Opened by Finder\n")
     place = finder(app, "note.md")
     app.click(place, count=2)
@@ -93,16 +89,23 @@ def open_recent_missing(app):
     app.quit()
     app.vm.shell(f"rm '{app.path('note.md')}'")
     app.launch(SMALL)
-    app.click(app.menu_item("File", bar=True))
-    app.click(app.menu_item("Open Recent"))
+    app.open_menu("File", "Open Recent")
+    app.move([node for node in app.menu_nodes() if node.get("title") == "Open Recent" and node.role == "AXMenuItem" and node.frame][-1])
     time.sleep(0.6)
-    item = next((node for node in app.menu_nodes() if node.get("title") == "note.md" and node.role == "AXMenuItem" and node.frame), None)
-    if item is None:
-        app.key("escape", "escape")
-        return  # A list without the missing file is right too.
-    app.click(item)
+    if not any(node.get("title") == "note.md" and node.role == "AXMenuItem" and node.frame and node.frame[2] > 0 for node in app.menu_nodes()):
+        return app.key("escape", "escape")  # a list without the missing file is right too
+    app.click(app.menu_item("note.md"))
     app.alert("note.md")
 
+
+@row("open", "Each item is once in the File menu")
+def open_menu_once(app):
+    app.launch(SMALL)
+    app.open_menu("File", "Save")
+    titles = [node["title"] for node in app.menu_nodes() if node.role == "AXMenuItem" and node.get("title") and node.frame and node.frame[2] > 0]
+    twice = sorted({title for title in titles if titles.count(title) > 1})
+    app.key("escape")
+    check("Save" in titles and not twice, f"twice in the menu: {twice}")
 
 @row("open", "Two files at once open as two tabs, and the last one shows")
 def open_two(app):
@@ -166,45 +169,3 @@ def open_quick(app):
     app.get("AXStaticText", re.compile("^a.md"), within=app.get("AXTable"))
     app.key("return")
     wait("the chosen file", lambda: app.preview().read().strip() == "First", 10)
-
-
-def plain(text):
-    """The text without what an editor may show in its own way: line endings, the mark at the start, characters that cannot be shown."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
-    return re.sub("[\0\u2400\ufffd]+", "?", text)
-
-
-def reference(app, name):
-    data = app.bytes(name)
-    return plain(data.decode("utf-16") if data[:2] == b"\xff\xfe" else data.decode("utf-8", "replace"))
-
-
-@each({name[:-3]: name for name in FILES}, "each file", "{} opens, and the source holds all of its text and draws it")
-def source(app, name):
-    if not app.exists(name):
-        raise Skip(f"no {name} in the test files")
-    area = app.open_source(name)
-    expected = reference(app, name)
-    if "60MB" in name:  # only a part is in the editor at one time
-        check(area.read(0, 200) == expected[:200], "the start of the text is not right")
-        return
-    seen = plain(area.read())
-    check(seen == expected or name.startswith("15"), f"the editor holds {len(seen)} characters, the file {len(expected)}")
-    if expected.strip():
-        wait("text on the screen", lambda: area.ink() > 0.002, 10)
-
-
-@each({name[:-3]: name for name in FILES if "15MB" not in name and "60MB" not in name}, "each file",
-      "{} shows a finished preview within 30 s, and the app still answers")
-def preview(app, name):
-    if not app.exists(name):
-        raise Skip(f"no {name} in the test files")
-    app.launch(name)
-    if name in ("19-empty.md", "20-whitespace-only.md"):
-        app.gone("AXBusyIndicator", limit=10)
-    else:
-        area = app.preview(30)
-        wait("text on the screen", lambda: area.ink() > 0.002, 10)
-    begin = time.time()
-    app.look()
-    check(time.time() - begin < 2, f"the app needed {time.time() - begin:.1f} s for an answer")

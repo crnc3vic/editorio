@@ -105,6 +105,13 @@ def tab_menu(app):
     wait("one tab", lambda: app.tab_names() == ["b.md"], 10)
 
 
+@row("tabs", "The menu on a tab closes the tabs to its right")
+def tab_menu_right(app):
+    three(app)
+    app.context_menu(app.pill("b.md"), "Close Tabs to the Right")
+    wait("two tabs", lambda: app.tab_names() == ["a.md", "b.md"], 10)
+
+
 @row("tabs", "The menu on a tab copies the path of its file")
 def tab_menu_path(app):
     three(app)

@@ -9,15 +9,21 @@ BIG = "01-mixed-2MB.md"
 TEXT = "Alpha beta\nalpha betas\nALPHA\ngamma alpha 👩‍👩‍👧‍👦 alpha\n"
 
 
-def find(app, words):
-    app.key("cmd+f")
-    app.get("AXTextField", "EditorioFindBar.SearchField")
+def field(app):
+    """The search field, with its old words selected."""
+    if not app.has("AXTextField", "EditorioFindBar.SearchField"):
+        app.key("cmd+f")
+    app.click(app.get("AXTextField", "EditorioFindBar.SearchField"))
     app.key("cmd+a")
+
+
+def find(app, words):
+    field(app)
     app.type(words)
 
 
 def counter(app):
-    node = app.has("AXStaticText", re.compile(r"^\d[\d,.]* of \d[\d,.]*"))
+    node = app.has("AXStaticText", re.compile(r"\b\d[\d,.]* of \d[\d,.]*$"))
     return tuple(int(re.sub(r"\D", "", part)) for part in node["value"].split(" of ")) if node else None
 
 
@@ -72,6 +78,17 @@ def find_bad_expression(app):
     app.text_is(TEXT)
 
 
+@row("find", "⌘F with the find bar open puts the keyboard in its field")
+def find_again(app):
+    area = app.note(TEXT)
+    find(app, "alpha")
+    app.click(area)
+    app.key("cmd+f")
+    app.type("beta")
+    check(app.has("AXTextField", "EditorioFindBar.SearchField"), "the find bar is closed")
+    app.text_is(TEXT)
+
+
 @row("find", "Escape closes the find bar and the keyboard is in the text again")
 def find_close(app):
     app.note("alpha\n")
@@ -87,9 +104,7 @@ def find_close(app):
 def find_unicode(app):
     app.note("a 👩‍👩‍👧‍👦 b 👩‍👩‍👧‍👦\nمرحبا مرحبا مرحبا\nČovjek čovjek\n")
     for words, count in (("👩‍👩‍👧‍👦", 2), ("مرحبا", 3), ("čovjek", 2)):
-        app.key("cmd+f")
-        app.get("AXTextField", "EditorioFindBar.SearchField")
-        app.key("cmd+a")
+        field(app)
         app.paste(words)
         total(app, count)
 
@@ -187,10 +202,12 @@ def line_at(app, name, number):
     return app.vm.shell(f"sed -n '{number}p' '{app.path(name)}'").rstrip("\n")
 
 
-@each({"small-middle": ("14-bom.md", 500), "2MB-middle": (BIG, 30000), "2MB-far": (BIG, 60000), "15MB-far": ("02-mixed-15MB.md", 400000),
+@each({"small-middle": (None, 500), "2MB-middle": (BIG, 30000), "2MB-far": (BIG, 60000), "15MB-far": ("02-mixed-15MB.md", 400000),
        "60MB-middle": ("03-mixed-60MB.md", 900000), "60MB-far": ("03-mixed-60MB.md", 1800000)},
       "go to line", "Go To Line shows that line ({})")
 def line(app, name, number):
+    if name is None:
+        name = app.write("note.md", "".join(f"text of line {count}\n" for count in range(1, 1001)))
     lines = int(app.vm.shell(f"wc -l < '{app.path(name)}'"))
     number = min(number, lines - 5)
     while not line_at(app, name, number).strip():

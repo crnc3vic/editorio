@@ -70,7 +70,8 @@ def turn_on(app, name):
     app.key("cmd+,")
     app.click(app.get("AXButton", re.compile("^Plugins")))
     switch = wait(f"the switch of {name}", lambda: next((node for node in app.look() if f"Turn on {name}" in node.text), None), 8)
-    app.click(switch)
+    if not switch.on:
+        app.click(switch)
     wait("the plugin on", lambda: next(node for node in app.look() if f"Turn on {name}" in node.text).on, 8)
     app.key("cmd+w")
 
@@ -79,8 +80,7 @@ def turn_on(app, name):
 def plugin_text_tools(app):
     app.note("pear\napple\nmelon\n")
     turn_on(app, "Text Tools")
-    app.click(app.menu_item("Plugins", bar=True))
-    app.click(app.menu_item("Text Tools"))
+    app.menu("Plugins", "Text Tools")
     item = wait("a sort command", lambda: next((node for node in app.menu_nodes() if node.role == "AXMenuItem" and "Sort" in node.get("title", "")
                                                 and node.frame and node.frame[2] > 0), None), 5)
     app.click(item)
@@ -96,8 +96,7 @@ def plugin_contents(app):
     turn_on(app, "Markdown Tools")
     app.click(app.source())
     app.key("cmd+up")
-    app.click(app.menu_item("Plugins", bar=True))
-    app.click(app.menu_item("Markdown Tools"))
+    app.menu("Plugins", "Markdown Tools")
     app.click(wait("the command", lambda: next((node for node in app.menu_nodes() if node.role == "AXMenuItem"
                                                 and re.search("[Cc]ontents", node.get("title", "")) and node.frame and node.frame[2] > 0), None), 5))
     wait("the links", lambda: "(#two)" in app.source().read(), 8)
