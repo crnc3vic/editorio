@@ -150,6 +150,37 @@ extension LargeFileMinimapScrollTests {
         XCTAssertEqual(editor.editorScrollView.contentView.bounds.minY, 0, accuracy: 0.5)
     }
 
+    /// T21: a fast wheel up can bring the clip to the top while TextKit still has later text there.
+    /// The first line must show at once, and the reader is not thrown back from it.
+    func test_T21_fastWheelUp_showsTheFirstLineAndStaysThere() {
+        for (at, height, delta) in [(45_170, 4_847, 3_516), (27_593, 8_193, 5_849), (25_046, 7_142, 1_788)] {
+            let (window, editor, _) = makeWindowedEditor(sections: 600)
+            defer { window.orderOut(nil) }
+            let storage = editor.editorView.textStorage!
+            let high = NSMutableParagraphStyle()
+            high.minimumLineHeight = CGFloat(height)
+            storage.addAttribute(.paragraphStyle, value: high,
+                                 range: (storage.string as NSString).lineRange(for: NSRange(location: at, length: 0)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            for _ in 0..<2 {
+                wheel(editor, up: false, by: Int32(delta))
+                var passes = 0, wrong = 0, isThere = false
+                StableScrollGeometry.trace = { if $0.hasPrefix("layout") { passes += 1 } }
+                defer { StableScrollGeometry.trace = nil }
+                wheel(editor, up: true, by: Int32(delta), tick: 0.001) {
+                    guard passes > 0 else { return }
+                    passes = 0
+                    let top = self.topChar(editor), isAtTop = editor.editorScrollView.contentView.bounds.minY < 0.5
+                    if top > 0, isAtTop || isThere { wrong += 1 }
+                    isThere = isThere || (isAtTop && top == 0)
+                }
+                XCTAssertEqual(wrong, 0, "by \(delta): later text at the top of the document")
+                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                XCTAssertEqual(topChar(editor), 0, "by \(delta): the first line must show")
+            }
+        }
+    }
+
     private func sendWheel(_ editor: LargeFileEditorView, by delta: Int32) {
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)

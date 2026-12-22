@@ -38,11 +38,19 @@ extension StableScrollGeometry {
             withPlacing { textView?.textKit2LayoutManager.textViewportLayoutController.layoutViewport() }
             actual = modelYAtTop(of: clip)
         }
+        // The clip is at the top, but TextKit still has later text there. The reader cannot scroll up
+        // from here, and TextKit can swap in the first line at any pass.
+        let isFalseTop = isAtFalseTop(actual, clip)
         // Something else moved the clip (an arrow key, a search hit, AppKit): the text there is right,
         // and no text there means that the move went past the end.
         let isStill = last.map { abs($0.clipY - clip.minY) < 0.5 } ?? false
         guard let before = last?.modelY, step != nil || isStill, !isRebuilding || actual == nil else {
             guard let actual else { return isBelowTheEnd(clip) && scrollToDocumentEnd() }
+            if isFalseTop {
+                guard !isPlacing else { return false }  // a placement in progress looks for itself
+                putBack(0, at: 0, tolerance: 1.5 * clip.height)
+                return true
+            }
             readerPlace = (actual, clip.minY)
             return false
         }
@@ -50,7 +58,7 @@ extension StableScrollGeometry {
         // Less far than the wheel went is right too: a picture is one row in the model, however high.
         let tolerance = 1.5 * clip.height
         let near = (min(before, expected) - tolerance)...(max(before, expected) + tolerance)
-        if let actual, near.contains(actual) {
+        if let actual, near.contains(actual), !isFalseTop {
             readerPlace = (actual, clip.minY)
             return false
         }
@@ -59,6 +67,10 @@ extension StableScrollGeometry {
         guard let target = offset(inRowAtY: expected) else { return false }
         putBack(target, at: expected, tolerance: tolerance)
         return true
+    }
+
+    private func isAtFalseTop(_ modelY: CGFloat?, _ clip: NSRect) -> Bool {
+        clip.minY < 0.5 && (modelY ?? 0) > insetY + 0.5
     }
 
     /// No text at the clip can also mean text that is not laid out yet (new content, a new picture).
@@ -78,7 +90,7 @@ extension StableScrollGeometry {
             place(target, passesLeft: 3)
             withPlacing { textView.textKit2LayoutManager.textViewportLayoutController.layoutViewport() }
             let clip = scrollView.contentView.bounds
-            guard let top = modelYAtTop(of: clip), abs(top - expected) <= tolerance else { continue }
+            guard let top = modelYAtTop(of: clip), abs(top - expected) <= tolerance, !isAtFalseTop(top, clip) else { continue }
             pendingTarget = nil
             readerPlace = (top, clip.minY)
             // The way there can have stretched the frame far past the end.
