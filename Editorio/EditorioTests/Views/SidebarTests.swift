@@ -241,16 +241,20 @@ final class SidebarTests: WindowTestCase {
         let text = (1...10).map { part in
             "# Heading \(part)\n\n" + (0..<12).map { "Filler line \(part).\($0) text text.\n\n" }.joined()
         }.joined()
-        try open(text)
-        container.toggleSidebar()
-        pump(0.5)
-        let scroll = try XCTUnwrap(preview.enclosingScrollView)
-        for index in [7, 2, 6, 0, 8] {
-            let entry = container.outlineEntries()[index]
-            container.show(entry)
-            pump(0.1)
-            let top = try XCTUnwrap(SplitAnchorScroll.topVisibleOffset(in: preview, scrollView: scroll))
-            XCTAssertEqual(Double(top), Double(entry.location), accuracy: 12, entry.title)
+        // The first jump after opening is the hard one: most of the text has no place yet.
+        for (height, order) in [(500, [7, 2, 6, 0, 8]), (700, [8, 1]), (1_000, [7, 0]), (1_000, [6, 7])] {
+            try open(text, name: "\(height)-\(order[0]).md")
+            controller.window?.setContentSize(NSSize(width: 1_100, height: height))
+            if !container.isShowingSidebar { container.toggleSidebar() }
+            pump(0.5)
+            let scroll = try XCTUnwrap(preview.enclosingScrollView)
+            for index in order {
+                let entry = container.outlineEntries()[index]
+                container.show(entry)
+                pump(0.1)
+                let top = try XCTUnwrap(SplitAnchorScroll.topVisibleOffset(in: preview, scrollView: scroll))
+                XCTAssertEqual(Double(top), Double(entry.location), accuracy: 12, "\(entry.title), \(height)")
+            }
         }
     }
 }

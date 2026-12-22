@@ -293,8 +293,15 @@ enum SplitAnchorScroll {
 
         // The view is only as high as the text that is laid out, and the clamp below believes that
         // height. One screen more, and a heading far down reaches the top on the first jump.
-        let screen = NSRect(origin: rect.origin, size: scrollView.contentView.bounds.size)
-        layoutManager.ensureLayout(forBoundingRect: screen, in: container)
+        // `ensureLayout(forBoundingRect:)` works with estimates and stops too early.
+        let bottom = rect.minY + scrollView.contentView.bounds.height
+        var next = layoutManager.firstUnlaidGlyphIndex()
+        while next < layoutManager.numberOfGlyphs, layoutManager.usedRect(for: container).maxY < bottom {
+            layoutManager.ensureLayout(forGlyphRange: NSRange(location: next, length: min(500, layoutManager.numberOfGlyphs - next)))
+            let reached = layoutManager.firstUnlaidGlyphIndex()
+            guard reached > next else { break }
+            next = reached
+        }
         textView.sizeToFit()
 
         // **Verify the write instead of assuming it.** A glyph's Y is only
