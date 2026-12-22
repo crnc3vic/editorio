@@ -314,7 +314,7 @@ final class EditorMinimapView: NSView {
             guard let self, self.mappedFile === file else { return }
             self.mapped = content
             self.contentHash = ObjectIdentifier(file).hashValue
-            self.totalLineCount = content.lineCount
+            self.totalLineCount = content.lines.count
             self.lastRenderMode = .granular
             // The fractions so far describe the loaded part of the file, not the file.
             if self.alignToEditorLines() == false {

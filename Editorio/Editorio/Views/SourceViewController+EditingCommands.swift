@@ -405,7 +405,7 @@ extension SourceViewController {
             guard let self = self, let editor = editor else { return }
             self.jumpInLargeFileEditor(editor, line: line, column: column, length: length, allowSlide: false, recheck: recheck, drags: drags)
         }
-        if allowSlide && !window.contains(target) {
+        if allowSlide && !isMappedLineLoaded(target) {
             slideWindowForFind(toLine: target, completion: retry)
         } else if editor.placeCaret(line: target - window.lowerBound, column: column) {
             let caret = editor.editorView.selectedRange().location
@@ -413,6 +413,11 @@ extension SourceViewController {
                 editor.editorView.setSelectedRange(NSRange(location: caret, length: length))
             }
             republishSelectionMetrics()
+            // The view goes there by the model of the new part. Until TextKit has laid it out, the
+            // view stood where the old part was, and a load for that place moved the caret's line.
+            mappedScrollTarget = target
+            mappedScrollColumn = caret - (editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) ?? caret)
+            continueMappedScroll()
             if recheck { recheckLanding(editor, line: line, column: column, length: length, target: target) }
         } else {
             editor.prepareLineIndex(then: retry)

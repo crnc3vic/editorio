@@ -2459,7 +2459,9 @@ class SourceViewController: NSViewController {
     private(set) var windowedLoadedRange: Range<Int>?
     private(set) var windowedDocument: MarkdownDocument?
     private(set) var isWindowSliding = false
-    var mappedScrollTarget: Int?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0  // N5r (see windowDidLoad)
+    /// The file line on its way to the top of the view; a jump also gives the column to show.
+    var mappedScrollTarget: Int? { didSet { mappedScrollColumn = nil } }
+    var mappedScrollColumn: Int?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0  // N5r (see windowDidLoad)
 
     /// Slide the resident window so `line` becomes visible, for find
     /// navigation (UX-01). Unlike `checkWindowSlide` this is not scroll-driven:

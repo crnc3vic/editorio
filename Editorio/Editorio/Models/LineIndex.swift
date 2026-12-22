@@ -74,7 +74,6 @@ final class LineIndex {
         self.starts = [0]
     }
 
-    /// Build from a complete string.
     /// The lines of a part of a memory-mapped file. `MemoryMappedTextFile` ends
     /// a line at a line feed only, so a lone CR ends none here: line n of the
     /// part must be line n of the file.
@@ -87,6 +86,7 @@ final class LineIndex {
         }
     }
 
+    /// Build from a complete string.
     convenience init(text: String) {
         self.init()
         rebuild(from: text)

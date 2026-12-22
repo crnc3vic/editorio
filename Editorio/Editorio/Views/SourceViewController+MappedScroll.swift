@@ -33,19 +33,23 @@ extension SourceViewController {
     func continueMappedScroll() {
         guard let target = mappedScrollTarget, !isWindowSliding, let mmap = windowedMMapFile,
               let window = windowedLoadedRange, let editor = largeFileEditor else { return }
-        // Away from the edges of the part, where a scroll would load the next one at once.
-        let margin = MemoryMappedTextFile.overscanLines
-        let isLoaded = window.contains(target)
-            && (window.lowerBound == 0 || target - window.lowerBound >= margin)
-            && (window.upperBound >= mmap.lineCount || window.upperBound - target > margin)
-        guard isLoaded else { return loadWindow(around: target) }
+        guard isMappedLineLoaded(target) else { return loadWindow(around: target) }
         guard let index = editor.contentLineIndex else { return }  // comes back here once it is built
         guard let offset = index.startOffset(forLine: target - window.lowerBound) else {
             // The text has no such line (it could not be decoded): a target that stays set stops every later scroll.
             mappedScrollTarget = nil
             return editor.republishScrollPosition()
         }
-        placeMappedLine(target, offset: offset, isLast: target == mmap.lineCount - 1, triesLeft: 40)
+        placeMappedLine(target, offset: offset + (mappedScrollColumn ?? 0),
+                        isLast: mappedScrollColumn == nil && target == mmap.lineCount - 1, triesLeft: 40)
+    }
+
+    /// The loaded part has `line`, and not at an edge, where a scroll would load the next part at once.
+    func isMappedLineLoaded(_ line: Int) -> Bool {
+        guard let window = windowedLoadedRange, let mmap = windowedMMapFile, window.contains(line) else { return false }
+        let margin = MemoryMappedTextFile.overscanLines
+        return (window.lowerBound == 0 || line - window.lowerBound >= margin)
+            && (window.upperBound >= mmap.lineCount || window.upperBound - line > margin)
     }
 
     /// Waits for the new part's height, then scrolls, and reports the position

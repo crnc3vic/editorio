@@ -16,7 +16,7 @@ struct MappedMinimapContent {
     /// Lines that open or close a code block, in order.
     private let fenceLines: [Int]
 
-    var lineCount: Int { lineStarts.count }
+    var lines: Range<Int> { lineStarts.indices }
 
     /// The start of a line is enough for its colour: one line can be the whole file.
     private static let classifiedBytes = 4096
