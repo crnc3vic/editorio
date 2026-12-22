@@ -150,6 +150,82 @@ extension LargeFileMinimapScrollTests {
         XCTAssertEqual(editor.editorScrollView.contentView.bounds.minY, 0, accuracy: 0.5)
     }
 
+    /// T21: a fast wheel up can bring the clip to the top while TextKit still has later text there.
+    /// The first line must show at once, and the reader is not thrown back from it.
+    func test_T21_fastWheelUp_showsTheFirstLineAndStaysThere() {
+        for (at, height, delta) in [(45_170, 4_847, 3_516), (27_593, 8_193, 5_849), (25_046, 7_142, 1_788)] {
+            let (window, editor, _) = makeWindowedEditor(sections: 600)
+            defer { window.orderOut(nil) }
+            let storage = editor.editorView.textStorage!
+            let high = NSMutableParagraphStyle()
+            high.minimumLineHeight = CGFloat(height)
+            storage.addAttribute(.paragraphStyle, value: high,
+                                 range: (storage.string as NSString).lineRange(for: NSRange(location: at, length: 0)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            for _ in 0..<2 {
+                wheel(editor, up: false, by: Int32(delta))
+                var passes = 0, wrong = 0, isThere = false
+                StableScrollGeometry.trace = { if $0.hasPrefix("layout") { passes += 1 } }
+                defer { StableScrollGeometry.trace = nil }
+                wheel(editor, up: true, by: Int32(delta), tick: 0.001) {
+                    guard passes > 0 else { return }
+                    passes = 0
+                    let top = self.topChar(editor), isAtTop = editor.editorScrollView.contentView.bounds.minY < 0.5
+                    if top > 0, isAtTop || isThere { wrong += 1 }
+                    isThere = isThere || (isAtTop && top == 0)
+                }
+                XCTAssertEqual(wrong, 0, "by \(delta): later text at the top of the document")
+                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+                XCTAssertEqual(topChar(editor), 0, "by \(delta): the first line must show")
+            }
+        }
+    }
+
+    /// T22: when the first line does not come, the next pass does not try again (that would never
+    /// end). The next turn of the wheel does.
+    func test_T22_firstLineThatDoesNotCome_isTriedOncePerWheelStep() {
+        let (window, editor, _) = makeWindowedEditor(sections: 600)
+        defer { window.orderOut(nil) }
+        let geometry = editor.scrollGeometry!, clip = editor.editorScrollView.contentView
+        XCTAssertTrue(geometry.scroll(toOffset: 60_000))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let there = clip.bounds.minY
+        let atTop = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height)  // the text there is a later one
+        geometry.forgetPlace()
+        geometry.gaveUpAtTop = true
+        XCTAssertFalse(geometry.keptPlace(clip: atTop, hasText: true))
+        XCTAssertEqual(clip.bounds.minY, there, accuracy: 0.5, "no new try")
+        geometry.noteWheel()
+        geometry.wheelStep = nil
+        XCTAssertTrue(geometry.keptPlace(clip: atTop, hasText: true))
+        XCTAssertEqual(topChar(editor), 0)
+        XCTAssertEqual(clip.bounds.minY, 0, accuracy: 0.5)
+    }
+
+    /// T23: after a wheel step, TextKit can show the text from before it once more and the right text
+    /// in the pass after that. The right text stays: the wheel was stuck when it was put back.
+    func test_T23_textThatComesOnePassLate_isNotPutBack() {
+        let (window, editor, _) = makeWindowedEditor(sections: 600)
+        defer { window.orderOut(nil) }
+        let geometry = editor.scrollGeometry!, clip = editor.editorScrollView.contentView
+        for step: CGFloat in [-4_000, 4_000] {
+            XCTAssertTrue(geometry.scroll(toOffset: 100_000))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let before = geometry.modelYAtTop(of: clip.bounds)!
+            geometry.readerPlace = (before, clip.bounds.minY - step, 0)
+            geometry.wheelStep = step
+            XCTAssertFalse(geometry.keptPlace(clip: clip.bounds, hasText: true), "the first pass: still the old text")
+            let place = geometry.readerPlace!
+            XCTAssertTrue(geometry.scroll(toOffset: geometry.offset(atY: before + step)!))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let there = clip.bounds.minY
+            geometry.readerPlace = (place.modelY, there, place.owed)
+            geometry.wheelStep = nil
+            XCTAssertFalse(geometry.keptPlace(clip: clip.bounds, hasText: true), "the second pass, by \(step)")
+            XCTAssertEqual(clip.bounds.minY, there, accuracy: 0.5)
+        }
+    }
+
     private func sendWheel(_ editor: LargeFileEditorView, by delta: Int32) {
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)

@@ -209,7 +209,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
     /// view stops moving. Returns the number of ticks sent.
     @MainActor
     @discardableResult
-    func wheel(_ editor: LargeFileEditorView, up: Bool, by delta: Int32 = 300, onTick: (() -> Void)? = nil) -> Int {
+    func wheel(_ editor: LargeFileEditorView, up: Bool, by delta: Int32 = 300, tick: TimeInterval = 0.01, onTick: (() -> Void)? = nil) -> Int {
         let clip = editor.editorScrollView.contentView
         var stalls = 0, ticks = 0
         while stalls < 10, ticks < 3000 {
@@ -217,7 +217,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
             let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                                 wheel1: up ? delta : -delta, wheel2: 0, wheel3: 0)!
             editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            RunLoop.main.run(until: Date().addingTimeInterval(tick))
             onTick?()
             stalls = abs(clip.bounds.origin.y - before) < 0.5 ? stalls + 1 : 0
             ticks += 1

@@ -23,8 +23,8 @@ final class DefaultThemeTests: XCTestCase {
 
     override func tearDown() {
         prefs.followSystemAppearance = follow
-        manager.applyTheme(descriptorID: selected ?? ThemeManager.defaultDarkID)
         prefs.selectedThemeID = selected
+        manager.reevaluateSystemAppearance()  // the variant for this Mac's light or dark mode
         UserDefaults.standard.set(moved, forKey: ThemeManager.defaultMoveKey)
         super.tearDown()
     }

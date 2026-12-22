@@ -41,8 +41,8 @@ final class VelvetThemeTests: XCTestCase {
         let follow = PreferencesManager.shared.followSystemAppearance
         defer {
             PreferencesManager.shared.followSystemAppearance = follow
-            manager.applyTheme(descriptorID: before ?? "default-dark")
             PreferencesManager.shared.selectedThemeID = before
+            manager.reevaluateSystemAppearance()
         }
         PreferencesManager.shared.followSystemAppearance = false
         manager.applyTheme(descriptorID: ids[0])
