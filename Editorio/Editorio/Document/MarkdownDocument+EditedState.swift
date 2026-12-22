@@ -40,4 +40,10 @@ extension MarkdownDocument {
         super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
         NotificationCenter.default.post(name: .documentEditedStateDidChange, object: self)
     }
+
+    /// ⌘S is over. Only a write that worked makes the text the saved one: after a failed one,
+    /// a file that goes away and comes back would replace what the person typed.
+    @objc func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        if didSave { AutosaveManager.shared.recordSavedState(self) }
+    }
 }

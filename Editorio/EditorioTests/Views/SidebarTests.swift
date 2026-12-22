@@ -236,4 +236,21 @@ final class SidebarTests: WindowTestCase {
         RunLoop.main.run(until: Date() + 0.5)
         XCTAssertEqual(clip.bounds.minY, 0)
     }
+
+    func test_everyHeading_comesToTheTopOfThePreview() throws {
+        let text = (1...10).map { part in
+            "# Heading \(part)\n\n" + (0..<12).map { "Filler line \(part).\($0) text text.\n\n" }.joined()
+        }.joined()
+        try open(text)
+        container.toggleSidebar()
+        pump(0.5)
+        let scroll = try XCTUnwrap(preview.enclosingScrollView)
+        for index in [7, 2, 6, 0, 8] {
+            let entry = container.outlineEntries()[index]
+            container.show(entry)
+            pump(0.1)
+            let top = try XCTUnwrap(SplitAnchorScroll.topVisibleOffset(in: preview, scrollView: scroll))
+            XCTAssertEqual(Double(top), Double(entry.location), accuracy: 12, entry.title)
+        }
+    }
 }

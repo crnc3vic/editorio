@@ -229,6 +229,18 @@ final class LiveReloadTests: DiskTestCase {
         wait("still watched") { document.markdownContent == "watched\n" }
     }
 
+    func test_failedSave_keepsTheTypedText_whenTheFileComesBack() throws {
+        let (document, url) = try open("text\n", as: UnwritableDocument.init(contentsOf:ofType:))
+        type("mine ")
+        document.save(nil)
+        XCTAssertTrue(AutosaveManager.shared.needsSave(document))
+        try FileManager.default.removeItem(at: url)
+        wait("missing") { document.isMissingOnDisk }
+        try Data("back\n".utf8).write(to: url)
+        wait("the question") { asked == 1 }
+        XCTAssertEqual(document.markdownContent, "mine text\n")
+    }
+
     func test_shortGap_isNoDeletion() throws {
         let (document, url) = try open("text\n")
         try FileManager.default.removeItem(at: url)
@@ -255,6 +267,11 @@ final class LiveReloadTests: DiskTestCase {
         pump(0.4)
         XCTAssertEqual(document.markdownContent, "a\n")
     }
+}
+
+/// A full disk or a folder without permission. AppKit shows no alert for this error.
+final class UnwritableDocument: MarkdownDocument {
+    override func write(to url: URL, ofType typeName: String) throws { throw CocoaError(.userCancelled) }
 }
 
 final class TextReplacementTests: XCTestCase {

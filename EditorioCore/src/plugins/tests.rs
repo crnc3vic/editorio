@@ -1,4 +1,5 @@
 mod limits;
+mod patterns;
 
 use std::time::{Duration, Instant};
 
@@ -608,29 +609,6 @@ fn the_text_library_knows_unicode() {
             && natural("a007", "a7").is_lt()
             && natural("x", "x").is_eq()
     );
-}
-
-#[test]
-fn regex_finds_and_replaces() {
-    let (_, reply) = start(
-        r#"local m = regex.find("a 2026-12-21", "(\\d+)-(\\d+)(x)?")
-           print(m.from, m.to, m.text, m[1], m[2], m[3])
-           print(regex.find("abc", "z"), regex.find("éa", "a", 2).from, regex.find("a", "a", 99))
-           print(#regex.all("a1b2", "\\d"), regex.count("aaa", ""))
-           print(regex.replace("John Smith", "(\\w+) (\\w+)", "$2 $1"))
-           print(regex.replace("a1b2", "\\d", function(m) if m.text == "1" then return "!" end end))"#,
-    );
-    assert_eq!(
-        reply.effects.log,
-        [
-            "3 9 2026-12 2026 12 false",
-            "nil 3 nil",
-            "2 4",
-            "Smith John",
-            "a!b2"
-        ]
-    );
-    assert!(start_error("regex.find('a', '(')").starts_with("main.lua:1: this regex is not valid"));
 }
 
 #[test]

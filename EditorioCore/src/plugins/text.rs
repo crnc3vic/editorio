@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use mlua::{Error, Lua, Result, Table, Value};
-use regex::{Captures, Regex};
+use regex::{Captures, Regex, RegexBuilder};
 
 use super::limits::{fits, go_on};
 
@@ -169,24 +169,41 @@ pub fn text_library(lua: &Lua) -> Result<Table> {
     Ok(table)
 }
 
-type Cache = Arc<Mutex<HashMap<String, Regex>>>;
+/// Compiled patterns. Lua's memory limit does not see them, so their number depends on their size.
+#[derive(Default)]
+struct Patterns {
+    small: HashMap<String, Regex>,
+    large: HashMap<String, Regex>,
+}
+
+type Cache = Arc<Mutex<Patterns>>;
+
+const SMALL_PATTERN: usize = 256 << 10;
 
 fn compile(cache: &Cache, pattern: &mlua::LuaString) -> Result<Regex> {
     let pattern = string(pattern);
     let mut cache = cache.lock().map_err(|_| Error::runtime("regex cache"))?;
-    if let Some(regex) = cache.get(&pattern) {
+    if let Some(regex) = cache.small.get(&pattern).or(cache.large.get(&pattern)) {
         return Ok(regex.clone());
     }
-    let regex = Regex::new(&pattern).map_err(|error| {
-        let text = error.to_string();
-        let reason = text.lines().last().unwrap_or(&text).trim();
-        Error::runtime(format!("this regex is not valid: {reason}"))
-    })?;
-    if cache.len() >= 64 {
-        cache.clear();
+    let small = RegexBuilder::new(&pattern)
+        .size_limit(SMALL_PATTERN)
+        .build();
+    let (regex, shelf, room) = match small {
+        Ok(regex) => (regex, &mut cache.small, 64),
+        Err(_) => (Regex::new(&pattern).map_err(invalid)?, &mut cache.large, 4),
+    };
+    if shelf.len() >= room {
+        shelf.clear();
     }
-    cache.insert(pattern, regex.clone());
+    shelf.insert(pattern, regex.clone());
     Ok(regex)
+}
+
+fn invalid(error: regex::Error) -> Error {
+    let text = error.to_string();
+    let reason = text.lines().last().unwrap_or(&text).trim();
+    Error::runtime(format!("this regex is not valid: {reason}"))
 }
 
 /// `{ from =, to =, text =, [1] =, … }`; a group that took no part is `false`, so the list has no holes.

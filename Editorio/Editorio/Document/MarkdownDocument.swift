@@ -698,10 +698,7 @@ class MarkdownDocument: NSDocument {
     override func save(_ sender: Any?) {
         // Sync content from source view before any save operation
         syncContentFromSourceView()
-        super.save(sender)
-        // Record the just-written content as the on-disk state so the autosave
-        // sweep's hash comparison stays accurate after a manual ⌘S (UX-03).
-        AutosaveManager.shared.recordSavedState(self)
+        save(withDelegate: self, didSave: #selector(document(_:didSave:contextInfo:)), contextInfo: nil)
         // Reset the autosave timer — the next tick should be a full
         // interval from this manual save.
         AutosaveManager.shared.resetTimer()

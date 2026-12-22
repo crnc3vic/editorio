@@ -37,10 +37,11 @@ class DiskTestCase: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    func open(_ text: String, name: String = "a.md") throws -> (MarkdownDocument, URL) {
+    func open(_ text: String, name: String = "a.md",
+              as make: (URL, String) throws -> MarkdownDocument = MarkdownDocument.init(contentsOf:ofType:)) throws -> (MarkdownDocument, URL) {
         let url = folder.appendingPathComponent(name)
         try Data(text.utf8).write(to: url)
-        let document = try MarkdownDocument(contentsOf: url, ofType: MarkdownDocument.markdownTypeName)
+        let document = try make(url, MarkdownDocument.markdownTypeName)
         document.suppressWindowCreation = true
         NSDocumentController.shared.addDocument(document)
         controller.workspace.open(document)

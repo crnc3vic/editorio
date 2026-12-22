@@ -291,6 +291,12 @@ enum SplitAnchorScroll {
                                                          length: NSMaxRange(glyphRange)))
         let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: container)
 
+        // The view is only as high as the text that is laid out, and the clamp below believes that
+        // height. One screen more, and a heading far down reaches the top on the first jump.
+        let screen = NSRect(origin: rect.origin, size: scrollView.contentView.bounds.size)
+        layoutManager.ensureLayout(forBoundingRect: screen, in: container)
+        textView.sizeToFit()
+
         // **Verify the write instead of assuming it.** A glyph's Y is only
         // valid for the container width it was measured at, and a write can
         // change that width: scrolling a pane that was not scrollable before
