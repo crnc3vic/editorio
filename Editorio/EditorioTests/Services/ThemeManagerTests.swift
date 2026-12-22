@@ -169,15 +169,8 @@ final class ThemeManagerTests: XCTestCase {
         XCTAssertNotNil(theme, "currentTheme should never be nil")
     }
     
-    func test_currentThemeIsLightOrDark() {
-        // Given/When
-        let themeName = sut.currentTheme.name
-        
-        // Then
-        XCTAssertTrue(
-            themeName == "light" || themeName == "dark",
-            "currentTheme should be either 'light' or 'dark', got '\(themeName)'"
-        )
+    func test_currentThemeIsTheEffectiveTheme() {
+        XCTAssertEqual(sut.currentTheme.id, sut.effectiveThemeID)
     }
     
     func test_currentThemeHasValidBackgroundColor() {
@@ -219,8 +212,7 @@ final class ThemeManagerTests: XCTestCase {
     
     func test_setTheme_sameTheme_noChange() {
         // Given
-        let currentThemeName = sut.currentTheme.name
-        let sameTheme = currentThemeName == "light" ? Theme.light : Theme.dark
+        let sameTheme = sut.currentTheme
         
         // Set up notification observer to verify no notification is posted
         var notificationPosted = false
@@ -308,12 +300,10 @@ final class ThemeManagerTests: XCTestCase {
         // When
         sut.followSystemAppearance()
         
-        // Then - theme should be light or dark based on system
-        let themeName = sut.currentTheme.name
-        XCTAssertTrue(
-            themeName == "light" || themeName == "dark",
-            "followSystemAppearance should set theme to light or dark"
-        )
+        // Then - the variant of the selected theme that fits the system
+        XCTAssertEqual(sut.currentTheme.id, sut.effectiveThemeID)
+        let appearance = sut.registry[sut.currentTheme.id]?.appearance
+        XCTAssertEqual(appearance, ThemeManager.systemAppearanceIsDark() ? .dark : .light)
         
         // Cleanup
         sut.setTheme(initialTheme)
@@ -1260,7 +1250,7 @@ final class ThemeManagerTests: XCTestCase {
         )
     }
     
-    func test_effectiveThemeID_nilSelectedID_defaultsToDefaultDark() {
+    func test_effectiveThemeID_nilSelectedID_isTheDefaultTheme() {
         // Given — simulate nil selectedThemeID
         PreferencesManager.shared.selectedThemeID = nil
         PreferencesManager.shared.followSystemAppearance = false
@@ -1268,10 +1258,10 @@ final class ThemeManagerTests: XCTestCase {
         // When
         let effectiveID = sut.effectiveThemeID
         
-        // Then — falls back to "default-dark"
+        // Then — falls back to the default theme
         XCTAssertEqual(
-            effectiveID, "default-dark",
-            "With nil selectedThemeID, effectiveThemeID should default to 'default-dark'"
+            effectiveID, ThemeManager.defaultDarkID,
+            "With nil selectedThemeID, effectiveThemeID should be the default theme"
         )
     }
     
@@ -1666,7 +1656,7 @@ final class ThemeManagerTests: XCTestCase {
         
         // Then — should fall back to a default theme
         let isDark = ThemeManager.systemAppearanceIsDark()
-        let expectedFallback = isDark ? "default-dark" : "default-light"
+        let expectedFallback = isDark ? ThemeManager.defaultDarkID : ThemeManager.defaultLightID
         XCTAssertEqual(
             PreferencesManager.shared.selectedThemeID, expectedFallback,
             "After deleting active theme, preference should fall back to default"

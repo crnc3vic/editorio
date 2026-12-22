@@ -52,7 +52,7 @@ It is built with AppKit and a Rust core, so it starts instantly, scrolls smoothl
 - **Take it along:** copy with formatting, export as one HTML page or as PDF
 - **Code editing:** syntax highlighting, line numbers, comment toggling, bracket pairing, select next occurrence
 - **Huge files:** a memory-mapped editor and Rust core open multi-hundred-megabyte files without freezing
-- **Themes:** light and dark, plus Velvet, Nord, Dracula, Solarized, Gruvbox, One Dark, Monokai and GitHub Light
+- **Themes:** Heather in light and dark, plus Velvet, Nord, Dracula, Solarized, Gruvbox, One Dark, Monokai and GitHub Light
 - **Never lose work:** autosave, session restore and crash recovery. Changes by other apps show up at once
 - **Private by design:** no account, no tracking, no analytics
 

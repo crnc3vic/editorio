@@ -131,7 +131,7 @@ class ThemeManager {
         // 2. Discover all theme files
         discoverThemes()
         
-        // 3. Migration: set defaults on first launch
+        // 3. The default theme: first launch, and once for people on the old default
         performMigrationIfNeeded()
         
         // 4. Load effective theme (may fail if bundle doesn't have themes)
@@ -146,37 +146,6 @@ class ThemeManager {
         // 6. Observe system appearance changes
         appearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             self?.scheduleAppearanceChange()
-        }
-    }
-    
-    // MARK: - Migration
-    
-    /// Performs first-launch migration from the old hardcoded theme system.
-    /// If no selectedThemeID is stored, defaults to "default-dark" with follow system ON.
-    ///
-    /// **UX-10 fix (2026-08-24):** this used to *write*
-    /// `followSystemAppearance = false` here, clobbering the registered
-    /// default of `true` (PreferencesManager.registerDefaults) on every fresh
-    /// install — so a brand-new user in system Dark Mode got a light window
-    /// and byte-identical light/dark screenshots
-    /// (found in UI testing). Only the theme *identity*
-    /// is migration's business; whether to track the system is the user's
-    /// preference and its default belongs in exactly one place. `default-dark`
-    /// declares `Pair: default-light`, so with follow-system ON
-    /// `resolveEffectiveThemeID()` picks the correct variant either way.
-    ///
-    /// Scope note: users who already ran the old migration have `false`
-    /// persisted. They keep it — a re-migration would silently overwrite a
-    /// setting some of them chose deliberately, and there is no stored signal
-    /// distinguishing "migration wrote this" from "user unchecked this".
-    private func performMigrationIfNeeded() {
-        let prefs = PreferencesManager.shared
-
-        if prefs.selectedThemeID == nil {
-            // First launch with new theme system
-            prefs.selectedThemeID = "default-dark"
-
-            os_log(.info, log: ThemeManager.log, "Theme migration: set default-dark; follow-system left at its registered default")
         }
     }
     
@@ -337,7 +306,7 @@ class ThemeManager {
     /// Internal resolution of effective theme ID.
     private func resolveEffectiveThemeID() -> String {
         let prefs = PreferencesManager.shared
-        let selectedID = prefs.selectedThemeID ?? "default-dark"
+        let selectedID = prefs.selectedThemeID ?? ThemeManager.defaultDarkID
         
         guard prefs.followSystemAppearance else {
             return selectedID
@@ -705,7 +674,7 @@ class ThemeManager {
         let effectiveID = resolveEffectiveThemeID()
         if effectiveID == descriptorID || PreferencesManager.shared.selectedThemeID == descriptorID {
             let isDark = ThemeManager.systemAppearanceIsDark()
-            let fallbackID = isDark ? "default-dark" : "default-light"
+            let fallbackID = isDark ? ThemeManager.defaultDarkID : ThemeManager.defaultLightID
             PreferencesManager.shared.selectedThemeID = fallbackID
         }
         
