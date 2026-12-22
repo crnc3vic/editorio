@@ -25,8 +25,6 @@ __pycache__/
 /limits/one-line-60mb.md
 /limits/one-million-empty-lines.md
 /limits/one-million-paragraphs.md
-/limits/lines-50000.md
-/limits/lines-50001.md
 /limits/lines-150000.md
 /limits/lines-150001.md
 /limits/table-20000-cells.md
@@ -38,6 +36,7 @@ __pycache__/
 /limits/mapped-russian.md
 /limits/mapped-crlf.md
 /limits/mapped-cr.md
+/limits/mapped-50001-lines.md
 /limits/mapped-latin-1.md
 /limits/mapped-utf-16.md
 /limits/mapped-damaged.md

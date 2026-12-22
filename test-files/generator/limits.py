@@ -84,9 +84,9 @@ add("limits/one-line-60mb.md", lambda: b"# One line " + b"word 1234 **bold** `co
 add("limits/one-million-empty-lines.md", b"\n" * 1_000_000, "One million empty lines.", LARGE + ["preview"])
 add("limits/one-million-paragraphs.md", lambda: b"a\n\n" * 1_000_001, "1,000,001 paragraphs, one more than the app takes from the Rust parser.",
     LARGE + ["preview"])
-for _n in (50_000, 50_001, 150_000, 150_001):
+for _n in (150_000, 150_001):
     add(f"limits/lines-{_n}.md", (lambda n: lambda: "".join(f"line {i}\n" for i in range(1, n + 1)))(_n),
-        f"{_n:,} numbered lines: " + ("the window that a mapped file shows at once." if _n < 60_000 else "the minimap changes its drawing here."),
+        f"{_n:,} numbered lines: the minimap changes its drawing here.",
         ["source view", "minimap", "go to line", "find"])
 
 
@@ -154,6 +154,8 @@ add("limits/mapped-russian.md", lambda: over_the_border(repeated("russian"), 819
     "51 MB of Russian, mapped into memory, with a character over the 8192nd byte.", LARGE)
 add("limits/mapped-crlf.md", lambda: repeated("english", lambda t: t.replace("\n", "\r\n")), "51 MB with CRLF, mapped into memory.", LARGE + ["copy"])
 add("limits/mapped-cr.md", lambda: repeated("english", lambda t: t.replace("\n", "\r")), "51 MB with CR alone, mapped into memory.", LARGE + ["copy"])
+add("limits/mapped-50001-lines.md", lambda: "".join(f"line {i} ".ljust(1070, "x") + "\n" for i in range(1, 50_002)),
+    "50,001 numbered lines in 51 MB, mapped into memory: one line more than the app loads at once.", LARGE)
 add("limits/mapped-latin-1.md", lambda: one_byte("french", "iso-8859-1"), "51 MB of Latin-1, mapped into memory.", BYTES + LARGE[1:4],
     charset="iso-8859-1")
 add("limits/mapped-utf-16.md", lambda: b"\xff\xfe" + one_byte("german", "utf-16le"), "51 MB of UTF-16 LE, mapped into memory.", BYTES + LARGE[1:4],

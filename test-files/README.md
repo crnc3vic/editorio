@@ -36,7 +36,7 @@ Write the text yourself, or use text that is free. No real person, address, path
 
 - `EditorioCore/tests/test_files.rs`: the parser ends in time, does not crash, and gives valid byte offsets.
 - `Editorio/EditorioTests/Document/TestFilesTests.swift`: each file opens with all of its text, a save writes the same bytes, and
-  the preview shows the text.
+  the preview is there. In `writing-systems/`, `encodings/` and `real-life/` it must show every word.
 
 Both read `manifest.json`. A known fault of the app is an expected failure (Swift, `Fault`) or an ignored test (Rust): remove the
 mark when you fix the fault. When macOS asks whether the test app may read your Documents folder and nobody can answer, copy the
@@ -53,14 +53,15 @@ They skip a file that is not on the disk and say so. A file in the manifest `ope
 ## Sources
 
 The texts in `writing-systems/` are articles of the Universal Declaration of Human Rights (United Nations, 1948). The
-transcriptions come from [UDHR in XML](https://efele.net/udhr). Names of days and months come from the
+transcriptions come from [UDHR in XML](https://efele.net/udhr); those for Odia, Assamese, Meetei Mayek and Balinese were typed
+from Wikipedia and Omniglot. Korean with Hanja shows Article 1 of the constitution of South Korea. Names of days and months come from the
 [Unicode CLDR](https://cldr.unicode.org). All other text was written for this set.
 
 ## Files
 
 <!-- table: written by generate.py -->
 
-302 files, 1.8 MB in git, 613.5 MB in all.
+301 files, 1.8 MB in git, 663.6 MB in all.
 
 ### Stress files
 
@@ -178,7 +179,6 @@ One file per language or script. Each has headings, lists, a table, code, links 
 | `vietnamese-han-nom.md` | 1.5 KB | yes | Vietnamese, Han script. Characters outside the basic plane. | source, preview, split, outline, find, copy, export, word count |
 | `japanese.md` | 2.7 KB | yes | Japanese, Japanese script. Ruby, half-width kana, iteration marks. | source, preview, split, outline, find, copy, export, word count |
 | `korean.md` | 2.3 KB | yes | Korean, Hangul script. Precomposed, conjoining, compatibility and half-width jamo, old Hangul. | source, preview, split, outline, find, copy, export, word count |
-| `korean-mixed-hanja.md` | 1.9 KB | yes | (Yeonbyeon), Hangul with Han script. | source, preview, split, outline, find, copy, export, word count |
 | `yi.md` | 1.8 KB | yes | Nuosu, Yi script. | source, preview, split, outline, find, copy, export, word count |
 | `mongolian-traditional.md` | 3.8 KB | yes | Mongolian, traditional Mongolian script. A vertical script with selectors. | source, preview, split, outline, find, copy, export, word count |
 | `tagalog-baybayin.md` | 2.8 KB | yes | Tagalog, Baybayin script. | source, preview, split, outline, find, copy, export, word count |
@@ -193,12 +193,13 @@ One file per language or script. Each has headings, lists, a table, code, links 
 | `odia.md` | 3.4 KB | yes | Odia, Odia script. | source, preview, split, outline, find, copy, export, word count |
 | `assamese.md` | 1.8 KB | yes | Assamese, Bengali script. | source, preview, split, outline, find, copy, export, word count |
 | `meetei-mayek.md` | 2.7 KB | yes | Meitei, Meetei Mayek script. | source, preview, split, outline, find, copy, export, word count |
-| `santali-ol-chiki.md` | 1.8 KB | yes | Santali, Ol Chiki script. | source, preview, split, outline, find, copy, export, word count |
 | `balinese.md` | 2.7 KB | yes | Balinese, Balinese script. | source, preview, split, outline, find, copy, export, word count |
 | `nko.md` | 1.2 KB | yes | N'Ko script, right to left. | source, preview, split, outline, find, copy, export, word count |
 | `osage.md` | 2.0 KB | yes | Osage script, outside the basic plane. | source, preview, split, outline, find, copy, export, word count |
+| `santali-ol-chiki.md` | 1.3 KB | yes | Santali, Ol Chiki script. | source, preview, split, outline, find, copy, export, word count |
 | `kashmiri.md` | 991 B | yes | Kashmiri, Arabic script, right to left. | source, preview, split, outline, find, copy, export, word count |
 | `sindhi-devanagari.md` | 1.2 KB | yes | Sindhi, Devanagari script with implosive letters. | source, preview, split, outline, find, copy, export, word count |
+| `korean-mixed-hanja.md` | 524 B | yes | Korean in Hangul with Hanja: Article 1 of the constitution. | source, preview, split, outline, find, copy, export, word count |
 | `bopomofo.md` | 781 B | yes | Bopomofo with tone marks, also as ruby text. | source, preview, split, outline, find, copy, export, word count |
 | `historic-scripts.md` | 8.1 KB | yes | Cuneiform, hieroglyphs, Gothic, Linear B, runes, Ogham, and the letters of 36 more scripts. Most are outside the basic plane. | source, preview, split, outline, find, copy, export, word count |
 | `other-living-scripts.md` | 9.7 KB | yes | The letters of 45 living scripts with few writers. Many have no font on a Mac: boxes are right, lost text is not. | source, preview, split, outline, find, copy, export, word count |
@@ -341,8 +342,6 @@ Files at, just below and just above a limit in the code.
 | `one-line-60mb.md` | 60.0 MB | no | One line of 60 MB without a newline. | source, minimap, find, go to line, autosave, live reload |
 | `one-million-empty-lines.md` | 976.6 KB | no | One million empty lines. | source, preview, minimap, find, go to line, autosave, live reload |
 | `one-million-paragraphs.md` | 2.9 MB | no | 1,000,001 paragraphs, one more than the app takes from the Rust parser. | source, preview, minimap, find, go to line, autosave, live reload |
-| `lines-50000.md` | 526.3 KB | no | 50,000 numbered lines: the window that a mapped file shows at once. | source, minimap, find, go to line |
-| `lines-50001.md` | 526.3 KB | no | 50,001 numbered lines: the window that a mapped file shows at once. | source, minimap, find, go to line |
 | `lines-150000.md` | 1.6 MB | no | 150,000 numbered lines: the minimap changes its drawing here. | source, minimap, find, go to line |
 | `lines-150001.md` | 1.6 MB | no | 150,001 numbered lines: the minimap changes its drawing here. | source, minimap, find, go to line |
 | `table-64-columns.md` | 4.7 KB | yes | A table of 64 columns, the last that is drawn as a grid, and one of 65. | source, preview, split, copy, export |
@@ -360,6 +359,7 @@ Files at, just below and just above a limit in the code.
 | `mapped-russian.md` | 51.0 MB | no | 51 MB of Russian, mapped into memory, with a character over the 8192nd byte. | source, minimap, find, go to line, autosave, live reload |
 | `mapped-crlf.md` | 51.0 MB | no | 51 MB with CRLF, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
 | `mapped-cr.md` | 51.0 MB | no | 51 MB with CR alone, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
+| `mapped-50001-lines.md` | 51.1 MB | no | 50,001 numbered lines in 51 MB, mapped into memory: one line more than the app loads at once. | source, minimap, find, go to line, autosave, live reload |
 | `mapped-latin-1.md` | 51.0 MB | no | 51 MB of Latin-1, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
 | `mapped-utf-16.md` | 51.0 MB | no | 51 MB of UTF-16 LE, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
 | `mapped-damaged.md` | 51.0 MB | no | 51 MB of UTF-8 with one damaged byte at the end, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |

@@ -47,6 +47,22 @@ def read(path):
         return None
 
 
+def save(path, data=b"", make=None):
+    """Puts the file in its place in one step: a link there is replaced, not followed, and no folder may lead out of the set."""
+    folder = os.path.dirname(path)
+    root = os.path.realpath(HERE)
+    if os.path.commonpath([root, os.path.realpath(folder)]) != root:
+        sys.exit(f"{folder!r} is a link to a folder outside of the set. Nothing is written there.")
+    os.makedirs(folder, exist_ok=True)
+    new = os.path.join(folder, f".generating-{os.getpid()}")
+    if make:
+        make(new)
+    else:
+        with open(new, "wb") as f:
+            f.write(data)
+    os.replace(new, path)
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -55,19 +71,11 @@ def write(entry, data, force):
     """Returns what happened, or None when the file is there already."""
     path = full(entry.path)
     if os.path.lexists(path):
-        if entry.make and os.path.islink(path) or read(path) == data:
+        if read(path) == data and (entry.make or not os.path.islink(path)):
             return None
         if not force:
             return "kept, its content is not the generated one (--force writes it again)"
-        os.chmod(path, 0o644)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if entry.make:
-        if os.path.lexists(path):
-            os.remove(path)
-        entry.make(path)
-    else:
-        with open(path, "wb") as f:
-            f.write(data)
+    save(path, data, entry.make)
     return "written"
 
 
@@ -81,8 +89,7 @@ def text_file(name, text, check, changed):
     if read(full(name)) != data:
         changed.append(name)
         if not check:
-            with open(full(name), "wb") as f:
-                f.write(data)
+            save(full(name), data)
 
 
 def code(name):

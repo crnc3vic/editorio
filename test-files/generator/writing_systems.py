@@ -21,9 +21,9 @@ SCRIPT_NAMES = {
     "Mlym": "Malayalam", "Sinh": "Sinhala", "Gran": "Grantha", "Cakm": "Chakma", "Thai": "Thai", "Laoo": "Lao",
     "Khmr": "Khmer", "Mymr": "Myanmar", "Tavt": "Tai Viet", "Lana": "Tai Tham", "Tibt": "Tibetan", "Java": "Javanese",
     "Bali": "Balinese", "Hans": "Simplified Han", "Hant": "Traditional Han", "Hani": "Han", "Jpan": "Japanese",
-    "Kore": "Hangul with Han", "Hang": "Hangul", "Yiii": "Yi", "Mong": "traditional Mongolian", "Tglg": "Baybayin",
+    "Hang": "Hangul", "Yiii": "Yi", "Mong": "traditional Mongolian", "Tglg": "Baybayin",
     "Ethi": "Ethiopic", "Tfng": "Tifinagh", "Vaii": "Vai", "Cher": "Cherokee", "Cans": "Canadian syllabics",
-    "Mtei": "Meetei Mayek", "Olck": "Ol Chiki",
+    "Mtei": "Meetei Mayek",
 }
 RIGHT_TO_LEFT = {"Arab", "Hebr", "Syrc", "Thaa", "Adlm"}
 
@@ -144,6 +144,9 @@ CALENDARS = {
     "osage": ("Osage script, outside the basic plane.", "𐓏𐓘𐓻𐓘𐓻𐓟",
               "𐒹𐓘͘𐓬𐓘 𐓏𐓘𐓤𐓘͘𐓰𐓘𐓤𐓣,𐒹𐓘͘𐓬𐓘 𐓄𐓘𐓡𐓛͘𐓧𐓣,𐒹𐓘͘𐓬𐓘 𐓏𐓟𐓵𐓪͘𐓬𐓘,𐒹𐓘͘𐓬𐓘 𐓏𐓟𐓵𐓘𐓜𐓣,𐒹𐓘͘𐓬𐓘 𐓏𐓟𐓰𐓪𐓬𐓘,𐒹𐓘͘𐓬𐓘 𐓈𐓘 𐓵𐓘𐓲𐓘 𐓻𐓣͘,𐒹𐓘͘𐓬𐓘 𐓂𐓤𐓘𐓸𐓟 𐓣͘𐓤𐓟",
               "𐓀𐓣͘𐓪͘𐓬𐓘 𐓄𐓘𐓡𐓛͘𐓧𐓟,𐓀𐓣͘𐓪͘𐓬𐓘 𐓏𐓟𐓵𐓪͘𐓬𐓘,𐓀𐓣͘𐓪͘𐓬𐓘 𐓏𐓟𐓵𐓘𐓜𐓣,𐓀𐓣͘𐓪͘𐓬𐓘 𐓏𐓟𐓰𐓪𐓬𐓘,𐓀𐓣͘𐓪͘𐓬𐓘 𐓏𐓟𐓮𐓘𐓰𐓘"),
+    "santali-ol-chiki": ("Santali, Ol Chiki script.", "ᱥᱟᱱᱛᱟᱲᱤ",
+                         "ᱥᱤᱸᱜᱮ,ᱚᱛᱮ,ᱵᱟᱞᱮ,ᱥᱟᱹᱜᱩᱱ,ᱥᱟᱹᱨᱫᱤ,ᱡᱟᱹᱨᱩᱢ,ᱧᱩᱦᱩᱢ",
+                         "ᱡᱟᱱᱣᱟᱨᱤ,ᱯᱷᱟᱨᱣᱟᱨᱤ,ᱢᱟᱨᱪ,ᱟᱯᱨᱮᱞ,ᱢᱮ,ᱡᱩᱱ,ᱡᱩᱞᱟᱭ,ᱟᱜᱟᱥᱛ,ᱥᱮᱯᱴᱮᱢᱵᱟᱨ,ᱚᱠᱴᱚᱵᱟᱨ,ᱱᱟᱣᱟᱢᱵᱟᱨ,ᱫᱤᱥᱟᱢᱵᱟᱨ"),
     "kashmiri": ("Kashmiri, Arabic script, right to left.", "کٲشُر",
                  "اَتھوار,ژٔندرٕروار,بۆموار,بودوار,برؠسوار,جُمہ,بٹوار",
                  "جنؤری,فرؤری,مارٕچ,اپریل,مئی,جوٗن,جُلَے,اگست,ستمبر,اکتوٗبر,نومبر,دَسَمبَر"),
@@ -166,6 +169,34 @@ def calendar_file(name, days, months):
 
 for _name, (_what, *_parts) in CALENDARS.items():
     add(f"writing-systems/{_name}.md", (lambda parts: lambda: calendar_file(*parts))(_parts), _what, READ)
+
+HANJA = """# 國漢文 混用
+
+> 大韓民國은 民主共和國이다. 大韓民國의 主權은 國民에게 있고, 모든 權力은 國民으로부터 나온다.
+
+## 漢字와 한글
+
+**大韓民國**은 *民主共和國*이다. `主權` ~~權力~~ 國民(국민), 韓國(한국), 漢字(한자).
+
+1. 主權
+2. 權力
+   - 國民
+
+- [x] 民主
+- [ ] 共和
+
+| 漢字 | 한글 |
+|:-:|--:|
+| 大韓民國 | 대한민국 |
+| 國民 | 국민 |
+
+[漢字와 한글](#漢字와-한글)
+
+```text
+大韓民國은 民主共和國이다.
+```
+"""
+add("writing-systems/korean-mixed-hanja.md", HANJA, "Korean in Hangul with Hanja: Article 1 of the constitution.", READ)
 
 BOPOMOFO = """# 注音符號
 
