@@ -787,17 +787,8 @@ class MarkdownDocument: NSDocument {
             "size_bytes": String(_backingStorage.length),
         ])
         defer { PerfLogger.markEnd(saveID, "file_save") }
-        syncContentFromSourceView()
-        
-        let content = markdownContent
-        guard let data = FileEncodingDetector.encode(content, as: fileEncoding) ?? content.data(using: .utf8) else {
-            throw NSError(
-                domain: NSCocoaErrorDomain,
-                code: NSFileWriteUnknownError,
-                userInfo: [NSLocalizedDescriptionKey: "Unable to encode document content"]
-            )
-        }
-        
+        let data = try contentForDisk()
+
         #if DEBUG
         NSLog("[SAVE] write(to:ofType:) - writing %d bytes to %@", data.count, url.path)
         #endif
@@ -806,15 +797,16 @@ class MarkdownDocument: NSDocument {
     }
     
     /// Also override data(ofType:) as a fallback in case NSDocument calls it directly.
-    override func data(ofType typeName: String) throws -> Data {
-        syncContentFromSourceView()
-        
-        let content = markdownContent
-        // (Removed 2026-08-24, §7) A `#if DEBUG` NSLog here computed
-        // `content.count` — an O(n) grapheme count on the save path, now hit by
-        // every hash-triggered autosave (UX-03). `write(to:ofType:)` already
-        // logs the encoded byte count, which is the number that matters.
+    override func data(ofType typeName: String) throws -> Data { try contentForDisk() }
 
+    /// The bytes that a save writes.
+    private func contentForDisk() throws -> Data {
+        // A mapped file cannot be edited, and `markdownContent` is empty when it is not valid UTF-8:
+        // only the bytes of the file itself are sure to be the whole file.
+        if let memoryMappedFile { return memoryMappedFile.data }
+        syncContentFromSourceView()
+
+        let content = markdownContent
         guard let data = FileEncodingDetector.encode(content, as: fileEncoding) ?? content.data(using: .utf8) else {
             throw NSError(
                 domain: NSCocoaErrorDomain,

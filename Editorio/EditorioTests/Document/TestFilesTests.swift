@@ -22,7 +22,6 @@ final class TestFilesTests: XCTestCase {
     /// Faults of the app that these files show, by check. A test fails when its fault is gone: take the line out then.
     private enum Fault {
         private static let mark = "the save drops the byte-order mark of UTF-8"
-        private static let mapped = "a save of a mapped file that is not UTF-8 writes an empty file"
         private static let guess = "the detector takes one encoding for another"
         private static let utf32 = "UTF-32 is not known"
 
@@ -39,8 +38,7 @@ final class TestFilesTests: XCTestCase {
             "14-bom.md": mark, "encodings/utf-8-bom-japanese.md": mark, "encodings/utf-8-bom-front-matter.md": mark,
             "encodings/utf-8-two-boms.md": mark,
             "encodings/utf-16-odd-length.md": "the save drops the odd last byte of UTF-16",
-            "encodings/utf-8-damaged-with-private-use.md": "the save turns U+F780 to U+F7FF of a damaged file into single bytes",
-            "limits/mapped-latin-1.md": mapped, "limits/mapped-utf-16.md": mapped, "limits/mapped-damaged.md": mapped
+            "encodings/utf-8-damaged-with-private-use.md": "the save turns U+F780 to U+F7FF of a damaged file into single bytes"
         ]
         static let preview = [
             "encodings/koi8-r-russian.md": guess, "encodings/windows-1255-hebrew.md": guess,
@@ -70,6 +68,28 @@ final class TestFilesTests: XCTestCase {
     func test_limits() throws { try checkGroup("limits") }
     func test_realLife() throws { try checkGroup("real-life") }
     func test_fileNames() throws { try checkGroup("file-names") }
+
+    /// A file over 50 MB that is not UTF-8 has no text in memory: each way to save it writes the bytes of the file.
+    func test_saveOfALargeFileWithADamagedByte_keepsTheBytes() throws {
+        let line = Data("A line of a large file, long enough to need fewer of them.\n".utf8)
+        var bytes = Data(capacity: 52 << 20)
+        while bytes.count <= 51 << 20 { bytes.append(line) }
+        bytes[bytes.count / 2] = 0xFF
+        let file = folder.appendingPathComponent("large.md"), other = folder.appendingPathComponent("other.md")
+        try bytes.write(to: file)
+        let document = try MarkdownDocument(contentsOf: file, ofType: MarkdownDocument.markdownTypeName)
+        defer { document.close() }
+        XCTAssertTrue(document.isMemoryMappedMode)
+
+        XCTAssertNil(save(document, to: file))
+        XCTAssertTrue(try Data(contentsOf: file) == bytes, "Save changed the file")
+        try document.write(to: other, ofType: MarkdownDocument.markdownTypeName)
+        XCTAssertTrue(try Data(contentsOf: other) == bytes, "Save As lost text")
+        XCTAssertTrue(try document.data(ofType: MarkdownDocument.markdownTypeName) == bytes)
+        try FileManager.default.removeItem(at: file)
+        try document.write(to: file, ofType: MarkdownDocument.markdownTypeName)
+        XCTAssertTrue(try Data(contentsOf: file) == bytes, "a save after the file was deleted lost text")
+    }
 
     /// A save through a symbolic link changes the file behind the link, and the link stays a link.
     func test_saveThroughALink_keepsTheLink() throws {
