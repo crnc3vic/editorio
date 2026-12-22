@@ -27,6 +27,7 @@ struct DiskStamp: Equatable {
 
 /// The question when both the file and the text in the window are new. Tests put their own here.
 enum DiskConflict {
+    static var read = FileEncodingDetector.decodeFile(at:)
     static var ask: (MarkdownDocument, NSWindow, @escaping (_ reload: Bool) -> Void) -> Void = { document, window, answer in
         let alert = NSAlert()
         alert.messageText = "“\(document.fileDisplayName)” Changed on Disk"
@@ -45,31 +46,51 @@ extension MarkdownDocument {
         return stamp != lastKnownDiskStamp
     }
 
-    /// The text in the window and the file agree from here on, or the person decided that they need not.
-    func rememberDiskStamp() {
-        lastKnownDiskStamp = fileURL.flatMap(DiskStamp.init)
+    private var isFileGone: Bool { fileURL.flatMap(DiskStamp.init) == nil }
+
+    /// Reads the file. The stamp is from before the read, and a version that cannot be shown stays unseen.
+    func rememberingVersion(of url: URL, _ read: () throws -> Void) throws {
+        let stamp = DiskStamp(of: url)
+        try read()
+        lastKnownDiskStamp = stamp
+    }
+
+    /// The text in the window and this version agree from here on, or the person decided that they need not.
+    /// `stamp` is from before the version was read: one that came after that is still unseen.
+    private func remember(_ stamp: DiskStamp) {
+        lastKnownDiskStamp = stamp
         // NSDocument compares this on each save and would warn about the version we just took in.
-        if let modified = lastKnownDiskStamp?.modified { fileModificationDate = modified }
+        fileModificationDate = stamp.modified
+    }
+
+    /// The one place that writes the file. Autosave looks again right before it: the save may have waited.
+    func writeToDisk(_ data: Data, at url: URL) throws {
+        if isAutosaving, hasUnseenDiskVersion || isFileGone { throw CocoaError(.userCancelled) }
+        // Our own write tells the file presenter too. It is no news.
+        isPerformingInternalSave = true
+        defer { isPerformingInternalSave = false }
+        try data.write(to: url, options: .atomic)
+        lastKnownDiskStamp = DiskStamp(of: url)
     }
 
     /// Looks at the file and brings the document in line with it. Cheap when nothing changed.
     func checkDisk() {
         guard !isPerformingInternalSave, !isAskingAboutDisk, let url = fileURL else { return }
         guard let stamp = DiskStamp(of: url) else { return noteMissingFile() }
-        guard isMissingOnDisk || stamp != lastKnownDiskStamp else { return }
+        guard isMissingOnDisk || (stamp != lastKnownDiskStamp && stamp != unreadableDiskStamp) else { return }
         // A file that went away and came back: the document counts as edited, the text may still be the saved one.
         let hasOwnText = isMissingOnDisk ? !AutosaveManager.shared.matchesSavedContent(self)
                                          : AutosaveManager.shared.needsSave(self)
         isMissingOnDisk = false
 
-        if isMemoryMappedMode { return reload(from: url) }
-        guard let (text, _) = try? FileEncodingDetector.decodeFile(at: url) else { return reload(from: url) }
+        if isMemoryMappedMode { return reload(from: url, stamp: stamp) }
+        guard let (text, _) = try? DiskConflict.read(url) else { return reload(from: url, stamp: stamp) }
         if (text as NSString).isEqual(to: markdownContent) {
-            settle()
+            settle(stamp)
         } else if hasOwnText {
-            askAboutConflict()
+            askAboutConflict(stamp)
         } else {
-            reload(from: url, text: text)
+            reload(from: url, stamp: stamp, text: text)
         }
     }
 
@@ -82,31 +103,34 @@ extension MarkdownDocument {
                        in: hostController?.window)
     }
 
-    private func askAboutConflict() {
+    private func askAboutConflict(_ stamp: DiskStamp) {
         // Without a window there is nobody to ask: the text stays, and autosave stays off.
         guard let window = hostController?.window else { return }
         isAskingAboutDisk = true
         DiskConflict.ask(self, window) { [weak self] reload in
             guard let self else { return }
             isAskingAboutDisk = false
-            if reload, let url = fileURL { self.reload(from: url) } else { rememberDiskStamp() }
+            // The answer is about the version from the question. A newer one brings a new question.
+            guard fileURL.flatMap(DiskStamp.init) == stamp else { return checkDisk() }
+            if reload, let url = fileURL { self.reload(from: url, stamp: stamp) } else { remember(stamp) }
         }
     }
 
     // MARK: Reloading
 
-    private func reload(from url: URL, text: String? = nil) {
-        if let text, replaceInPlace(with: text) { return finishReload() }
+    private func reload(from url: URL, stamp: DiskStamp, text: String? = nil) {
+        if let text, replaceInPlace(with: text) { return finishReload(stamp) }
         do {
             // The old undo steps point into the old text.
             undoManager?.removeAllActions()
             controllers.forEach { $0.contentContainer?.sourceViewController?.forgetLoadedText(of: self) }
             try read(from: url, ofType: fileType ?? Self.plainTextTypeName)
-            finishReload()
+            finishReload(stamp)
             if let controller = hostController, controller.activeMarkdownDocument === self { controller.redisplayActiveDocument() }
             NotificationCenter.default.post(name: .documentContentDidChange, object: self, userInfo: ["content": markdownContent])
         } catch {
-            rememberDiskStamp()
+            // Not remembered: autosave must not put the old text over it. Saving by hand asks first.
+            unreadableDiskStamp = stamp
             updateChangeCount(.changeDone)
             ToastView.show("“\(fileDisplayName)” changed on disk, but Editorio cannot show the new version. \(error.localizedDescription)",
                            in: hostController?.window)
@@ -132,16 +156,16 @@ extension MarkdownDocument {
         return (markdownContent as NSString).isEqual(to: text)
     }
 
-    private func finishReload() {
-        settle()
+    private func finishReload(_ stamp: DiskStamp) {
+        settle(stamp)
         if let controller = hostController, controller.activeMarkdownDocument === self {
             controller.contentContainer?.statusBar?.showFlashMessage("Reloaded: the file changed on disk", duration: 4)
         }
     }
 
     /// Text and file are the same: clean, with a fresh baseline for autosave.
-    private func settle() {
-        rememberDiskStamp()
+    private func settle(_ stamp: DiskStamp) {
+        remember(stamp)
         updateChangeCount(.changeCleared)
         AutosaveManager.shared.recordSavedState(self)
     }

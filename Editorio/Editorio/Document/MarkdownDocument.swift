@@ -466,6 +466,10 @@ class MarkdownDocument: NSDocument {
     // MARK: - Reading
     
     override func read(from url: URL, ofType typeName: String) throws {
+        try rememberingVersion(of: url) { try readText(from: url) }
+    }
+
+    private func readText(from url: URL) throws {
         let openID = "file_open_\(url.lastPathComponent)_\(CFAbsoluteTimeGetCurrent())"
         PerfLogger.markStart(openID, "file_open", [
             "path": url.lastPathComponent,
@@ -804,15 +808,7 @@ class MarkdownDocument: NSDocument {
         NSLog("[SAVE] write(to:ofType:) - writing %d bytes to %@", data.count, url.path)
         #endif
         
-        // Suppress file-presenter re-entrancy: our own write triggers
-        // presentedItemDidChange back at us — ignore it.
-        isPerformingInternalSave = true
-        defer { isPerformingInternalSave = false }
-        
-        try data.write(to: url, options: .atomic)
-        
-        // Update the stored modification date after successful write.
-        lastKnownDiskStamp = DiskStamp(of: url)
+        try writeToDisk(data, at: url)
         
         #if DEBUG
         NSLog("[SAVE] write(to:ofType:) - write SUCCEEDED")
@@ -1514,8 +1510,11 @@ class MarkdownDocument: NSDocument {
 
     /// The version of the file at the last read or save, for `checkDisk()`.
     var lastKnownDiskStamp: DiskStamp?
+    /// A version that Editorio cannot show, so it says so only once.
+    var unreadableDiskStamp: DiskStamp?
     var isMissingOnDisk = false
     var isAskingAboutDisk = false
+    var isAutosaving = false
     private var fileWatcher: FileWatcher?
 
     /// Guard against re-entrant reload when we ourselves trigger a
@@ -1895,7 +1894,7 @@ extension MarkdownDocument {
     func registerAsFilePresenter() {
         guard fileURL != nil else { return }
         if let url = fileURL {
-            lastKnownDiskStamp = DiskStamp(of: url)
+            lastKnownDiskStamp = lastKnownDiskStamp ?? DiskStamp(of: url)
             fileWatcher = FileWatcher(url: url) { [weak self] in self?.checkDisk() }
         }
         NSFileCoordinator.addFilePresenter(self)

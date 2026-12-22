@@ -257,6 +257,8 @@ final class AutosaveManager {
         guard !AppEnvironment.isRunningPerfHarness,
               let url = document.fileURL, let typeName = document.fileType,
               FileManager.default.fileExists(atPath: url.path), !document.hasUnseenDiskVersion else { return }
+        document.isAutosaving = true
+        defer { document.isAutosaving = false }
         do {
             try document.writeSafely(to: url, ofType: typeName, for: .saveOperation)
             document.updateChangeCount(.changeCleared)
@@ -300,8 +302,11 @@ final class AutosaveManager {
               FileManager.default.fileExists(atPath: url.path) else { return }  // never recreate a deleted file
         guard !document.hasUnseenDiskVersion else { return document.checkDisk() }  // nor overwrite a new version
 
+        document.isAutosaving = true
         document.save(to: url, ofType: typeName, for: .saveOperation) { [weak document] error in
-            guard error == nil, let document = document else { return }
+            guard let document = document else { return }
+            document.isAutosaving = false
+            guard error == nil else { return document.checkDisk() }
             // Record what we just wrote so the next sweep can tell disk and
             // memory apart even when the change counter lies (UX-03). Captured
             // AFTER a successful write, so a failed save correctly leaves the
