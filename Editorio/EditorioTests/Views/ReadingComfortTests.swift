@@ -65,6 +65,23 @@ final class ReadingComfortTests: WindowTestCase {
         }
     }
 
+    /// While the sidebar slides in, AppKit asks for the old width in the new, narrower pane.
+    func test_theCodeAlwaysFitsThePane() throws {
+        try open("let value = 1\nlet other = 2\n", name: "a.swift", preview: false)
+        let source = try XCTUnwrap(container.sourceViewController)
+        let clip = try XCTUnwrap(editor.enclosingScrollView?.contentView)
+        editor.selectAll(nil)
+        editor.setFrameSize(NSSize(width: clip.bounds.width + 220, height: 600))
+        XCTAssertEqual(editor.frame.width, clip.bounds.width)
+        XCTAssertEqual(clip.bounds.minX, 0)
+        source.setSoftWrap(false)
+        editor.setFrameSize(NSSize(width: clip.bounds.width + 220, height: 600))
+        XCTAssertGreaterThan(editor.frame.width, clip.bounds.width, "long lines scroll when they do not wrap")
+        source.setSoftWrap(true)
+        editor.setFrameSize(NSSize(width: 9_000, height: 600))
+        XCTAssertEqual(editor.frame.width, clip.bounds.width)
+    }
+
     func test_longDocument_hasTheColumnToo() throws {
         try open(String(repeating: "Some words in a line of text.\n\n", count: 30_000))
         controller.window?.setContentSize(NSSize(width: 1500, height: 600))

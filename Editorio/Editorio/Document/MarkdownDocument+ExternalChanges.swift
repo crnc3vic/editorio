@@ -71,6 +71,8 @@ extension MarkdownDocument {
         defer { isPerformingInternalSave = false }
         try data.write(to: url, options: .atomic)
         lastKnownDiskStamp = DiskStamp(of: url)
+        // Every save comes through here. AppKit may still have to put the file in its place.
+        DispatchQueue.main.async { [weak self] in NotificationCenter.default.post(name: .documentDidSave, object: self) }
     }
 
     /// Looks at the file and brings the document in line with it. Cheap when nothing changed.
@@ -150,7 +152,13 @@ extension MarkdownDocument {
               let change = TextReplacement(from: markdownContent, to: text) else { return false }
         let clip = source.editableTextView()?.enclosingScrollView?.contentView
         let origin = clip?.bounds.origin
-        guard source.replaceAsUser(change.range, with: change.text) else { return false }
+        // A step of its own that is closed here: AppKit counts a step that closes later as a new change.
+        undoManager?.groupsByEvent = false
+        undoManager?.beginUndoGrouping()
+        let isReplaced = source.replaceAsUser(change.range, with: change.text)
+        undoManager?.endUndoGrouping()
+        undoManager?.groupsByEvent = true
+        guard isReplaced else { return false }
         if let clip, let origin { clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin) }
         fileByteSize = stamp.size
         return (markdownContent as NSString).isEqual(to: text)

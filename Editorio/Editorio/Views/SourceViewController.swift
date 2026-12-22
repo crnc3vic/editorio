@@ -244,7 +244,7 @@ final class FastClipView: NSClipView {
 /// Visibility is `internal` (no explicit modifier) so `@testable import` can
 /// access it from XCTest targets — this is required for the
 /// `CurrentLineHighlightTests` acceptance suite (spec §17).
-class PlainTextPasteTextView: NSTextView {
+class PlainTextPasteTextView: PaneWideTextView {
     /// Flag to indicate mouse tracking (selection) is in progress.
     /// Scroll handlers check this to skip expensive work during selection.
     static var isTrackingSelection = false

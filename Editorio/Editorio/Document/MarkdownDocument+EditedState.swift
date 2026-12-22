@@ -8,7 +8,7 @@
 import Cocoa
 
 extension Notification.Name {
-    /// The text of the posting document reached the disk.
+    /// The text of the posting document reached the disk, whatever saved it: ⌘S, autosave, or quitting.
     static let documentDidSave = Notification.Name("EditorioDocumentDidSave")
 }
 
@@ -39,6 +39,5 @@ extension MarkdownDocument {
                                     for saveOperation: NSDocument.SaveOperationType) {
         super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
         NotificationCenter.default.post(name: .documentEditedStateDidChange, object: self)
-        NotificationCenter.default.post(name: .documentDidSave, object: self)
     }
 }

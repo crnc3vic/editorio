@@ -43,7 +43,19 @@ final class LiveReloadTests: DiskTestCase {
         XCTAssertEqual((editor.string as NSString).substring(with: editor.selectedRange()), "hir")
         document.undoManager?.undo()
         XCTAssertEqual(document.markdownContent, "first\nsecond\nthird\n")
-        XCTAssertTrue(document.isDocumentEdited)
+        XCTAssertTrue(AutosaveManager.shared.needsSave(document))
+        wait("the undone text is saved") { (try? String(contentsOf: url, encoding: .utf8)) == "first\nsecond\nthird\n" }
+    }
+
+    /// AppKit counts an undo step as a change when it closes, which would be at the next key or click.
+    func test_reload_leavesNoOpenUndoStep() throws {
+        let (document, url) = try open("one\n")
+        try writeInPlace("two\n", url)
+        wait("the reload") { document.markdownContent == "two\n" }
+        XCTAssertEqual(document.undoManager?.groupingLevel, 0)
+        XCTAssertFalse(document.isDocumentEdited)
+        document.undoManager?.undo()
+        XCTAssertEqual(document.markdownContent, "one\n")
     }
 
     func test_aTabInTheBackground_reloads() throws {

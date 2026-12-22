@@ -424,6 +424,7 @@
 		C66C78AD394E924305ADE73F /* ListIndentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E1F5A112DEECB3142367B1 /* ListIndentTests.swift */; };
 		544EE2CDC9ADEEC348CA0A1C /* DiskTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33EC9607D4B3C97E1B6F54C /* DiskTestCase.swift */; };
 		EB30F1AE07C19D68EC71160B /* UnseenVersionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FD27EB9A86BA945BCF0C3EF /* UnseenVersionTests.swift */; };
+		2F01D43815D957A94E62A64D /* PluginEventsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DF1884358FF5CEC21409AE /* PluginEventsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -856,6 +857,7 @@
 		51E1F5A112DEECB3142367B1 /* ListIndentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListIndentTests.swift; sourceTree = "<group>"; };
 		C33EC9607D4B3C97E1B6F54C /* DiskTestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskTestCase.swift; sourceTree = "<group>"; };
 		9FD27EB9A86BA945BCF0C3EF /* UnseenVersionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnseenVersionTests.swift; sourceTree = "<group>"; };
+		90DF1884358FF5CEC21409AE /* PluginEventsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginEventsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1571,6 +1573,7 @@
 				A70799EE8C9E5406D536AA6F /* PluginStoreTests.swift */,
 				98B908159ABACB7B9E9D1A20 /* BuiltInPluginTests.swift */,
 				7FBD605BB3113B8D2AC4A863 /* WindowPluginHostTests.swift */,
+				90DF1884358FF5CEC21409AE /* PluginEventsTests.swift */,
 			);
 			path = Plugins;
 			sourceTree = "<group>";
@@ -2104,6 +2107,7 @@
 				C66C78AD394E924305ADE73F /* ListIndentTests.swift in Sources */,
 				544EE2CDC9ADEEC348CA0A1C /* DiskTestCase.swift in Sources */,
 				EB30F1AE07C19D68EC71160B /* UnseenVersionTests.swift in Sources */,
+				2F01D43815D957A94E62A64D /* PluginEventsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
