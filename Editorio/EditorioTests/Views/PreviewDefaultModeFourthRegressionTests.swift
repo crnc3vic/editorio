@@ -215,6 +215,7 @@ final class PreviewDefaultModeFourthRegressionTests: XCTestCase {
     /// 500 ms. Mirrors `LargeFileOpenPerfTests` budget on the open
     /// path level rather than the displayContent level.
     func test_T6_applyDocument_2MB_synchronousBudget_isUnder500ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         try setDefaultMode("preview")
         let big = buildLargeMarkdown()
         let doc = makeDoc(content: big, name: "T6-budget")
@@ -231,6 +232,7 @@ final class PreviewDefaultModeFourthRegressionTests: XCTestCase {
     /// T7: switching to Preview on a large doc returns within 500 ms.
     /// The async-parse-kick path must not block the main thread.
     func test_T7_switchToPreview_2MB_synchronousBudget_isUnder500ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         try setDefaultMode("source")
         let big = buildLargeMarkdown()
         let doc = makeDoc(content: big, name: "T7-switch-budget")

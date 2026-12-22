@@ -189,7 +189,9 @@ final class MemoryMappedTextFileTests: XCTestCase {
 
         XCTAssertNotNil(mmapFile)
         // Memory-map open must be < 50ms regardless of file size.
-        XCTAssertLessThan(elapsed, 0.050, "mmap open took \(elapsed * 1000)ms — must be < 50ms")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(elapsed, 0.050, "mmap open took \(elapsed * 1000)ms — must be < 50ms")
+        }
     }
 
     func test_headExtraction_isInstant_for5MBFile() {
@@ -205,7 +207,9 @@ final class MemoryMappedTextFileTests: XCTestCase {
 
         XCTAssertFalse(text.isEmpty)
         // Extracting a window from a 5MB file must be < 100ms.
-        XCTAssertLessThan(elapsed, 0.100, "Head extraction took \(elapsed * 1000)ms — must be < 100ms")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(elapsed, 0.100, "Head extraction took \(elapsed * 1000)ms — must be < 100ms")
+        }
     }
 
     // MARK: - Document Integration

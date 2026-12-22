@@ -137,6 +137,14 @@ impl Engine {
         (Some(Engine(Some(engine))), reply)
     }
 
+    /// Lets a test load a plugin at its ease and then stop it early.
+    #[cfg(test)]
+    pub fn set_limit(&mut self, limit: Duration) {
+        if let Some(machine) = &mut self.0 {
+            machine.limit = limit;
+        }
+    }
+
     pub fn handle(&mut self, request: Request, text: String) -> Reply {
         let Some(machine) = &mut self.0 else {
             return Reply {

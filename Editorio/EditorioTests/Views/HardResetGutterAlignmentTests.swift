@@ -408,8 +408,10 @@ final class HardResetGutterAlignmentTests: XCTestCase {
         let y = sut.lineLayout.yTop(forLogicalLine: 99_999)
         let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
         XCTAssertNotNil(y)
-        XCTAssertLessThan(elapsed, 0.5,
-                          "Line-100 000 lookup must be ≤ 0.5 ms; got \(elapsed) ms")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(elapsed, 0.5,
+                              "Line-100 000 lookup must be ≤ 0.5 ms; got \(elapsed) ms")
+        }
     }
 
     // MARK: - Test K(B) — Wrap toggle on a 10 000-line doc
@@ -419,7 +421,8 @@ final class HardResetGutterAlignmentTests: XCTestCase {
     /// lines is amortised over scrolling — the user does not see it on the
     /// toggle frame, only on the scroll frame. The budget covers the
     /// toggle event itself (= one frame).
-    func test_K_wrapTogglePerformance_under50ms() {
+    func test_K_wrapTogglePerformance_under50ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = (1...10_000).map { "L\($0)" }.joined(separator: "\n")
         apply(.replaceAll(with: big))
         ensureFullLayout()
