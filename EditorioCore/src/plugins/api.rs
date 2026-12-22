@@ -13,9 +13,9 @@ use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
 use super::editor::EditorState;
-use super::limits::{fits, STORAGE_BYTES};
+use super::limits::{fits, go_on, STORAGE_BYTES};
 use super::storage;
-use super::text::{self, split_lines, string};
+use super::text::{self, split_lines, string, strings};
 
 pub const EVENTS: [&str; 3] = ["open", "change", "save"];
 
@@ -179,10 +179,18 @@ pub fn install(lua: &Lua) -> Result<()> {
             if options.is_empty() {
                 return Err(Error::runtime("editorio.choose needs at least one option"));
             }
+            if options.len() > 10_000 {
+                return Err(Error::runtime(
+                    "editorio.choose takes at most 10,000 options",
+                ));
+            }
             let options = options
                 .iter()
-                .map(|option| shorten(string(option), 300))
-                .collect();
+                .map(|option| {
+                    go_on(lua)?;
+                    Ok(shorten(string(option), 300))
+                })
+                .collect::<Result<_>>()?;
             question(
                 lua,
                 Question::Choose {
@@ -223,7 +231,7 @@ fn question(lua: &Lua, question: Question) -> Result<()> {
 fn add_command(lua: &Lua, options: Table) -> Result<()> {
     let title: Option<mlua::LuaString> = options.get("title")?;
     let title = title
-        .map(|t| string(&t).trim().to_string())
+        .map(|t| shorten(string(&t).trim().to_string(), 300))
         .unwrap_or_default();
     if title.is_empty() {
         return Err(Error::runtime("a command needs a title"));
@@ -236,7 +244,7 @@ fn add_command(lua: &Lua, options: Table) -> Result<()> {
     let shortcut: Option<mlua::LuaString> = options.get("shortcut")?;
     let command = Command {
         title,
-        shortcut: shortcut.map(|s| string(&s)),
+        shortcut: shortcut.map(|s| shorten(string(&s), 100)),
     };
     state(lua, |state| {
         if state.phase != Phase::Loading {
@@ -298,7 +306,7 @@ fn storage_table(lua: &Lua) -> Result<Table> {
     table.set(
         "set",
         lua.create_function(|lua, (key, value): (mlua::LuaString, Value)| {
-            let (key, value) = (string(&key), storage::to_json(&value, 0)?);
+            let (key, value) = (string(&key), storage::to_json(lua, &value)?);
             state(lua, |state| {
                 let mut next = state.storage.clone();
                 if value.is_null() {
@@ -308,7 +316,7 @@ fn storage_table(lua: &Lua) -> Result<Table> {
                 }
                 let text = serde_json::to_string(&next).map_err(Error::external)?;
                 if text.len() > STORAGE_BYTES {
-                    return Err(Error::runtime("a plugin can store at most 1 MB"));
+                    return Err(storage::too_large());
                 }
                 state.storage = next;
                 state.effects.storage = Some(text);
@@ -512,7 +520,7 @@ fn change_lines(lua: &Lua, editor: &Editor, change: &Function) -> Result<()> {
         let closing = &text[body.strip_suffix('\r').unwrap_or(body).len()..];
         match change.call::<Option<Vec<mlua::LuaString>>>(lines)? {
             Some(lines) => {
-                let lines: Vec<String> = lines.iter().map(string).collect();
+                let lines = strings(lua, &lines, adds)?;
                 results.push(lines.join(ending) + closing);
             }
             None => results.push(text.to_string()),

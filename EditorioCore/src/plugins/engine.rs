@@ -72,7 +72,7 @@ struct Paused {
 }
 
 /// One plugin. Empty after a script that would not stop: the thread that still runs it owns
-/// the virtual machine then, and both go when it ends.
+/// the virtual machine then, and its memory stays taken until the app quits.
 pub struct Engine(Option<Machine>);
 
 struct Machine {

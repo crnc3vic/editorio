@@ -17,6 +17,19 @@ pub fn string(value: &mlua::LuaString) -> String {
     String::from_utf8_lossy(&value.as_bytes()).into_owned()
 }
 
+/// A list of texts. In Lua many entries can be one text; here each is a copy, so the sizes
+/// are added up first. `used` is what the caller already holds.
+pub fn strings(lua: &Lua, list: &[mlua::LuaString], mut used: usize) -> Result<Vec<String>> {
+    let mut result = Vec::with_capacity(list.len());
+    for value in list {
+        go_on(lua)?;
+        used = used.saturating_add(value.as_bytes().len());
+        fits(used)?;
+        result.push(string(value));
+    }
+    Ok(result)
+}
+
 /// Compares the way Finder does: case does not matter and `file2` comes before `file10`.
 pub fn natural(a: &str, b: &str) -> Ordering {
     let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
@@ -142,14 +155,16 @@ pub fn text_library(lua: &Lua) -> Result<Table> {
     )?;
     table.set(
         "sort",
-        lua.create_function(|_, (list, reverse): (Vec<mlua::LuaString>, Option<bool>)| {
-            let mut list: Vec<String> = list.iter().map(string).collect();
-            list.sort_by(|a, b| natural(a, b));
-            if reverse == Some(true) {
-                list.reverse();
-            }
-            Ok(list)
-        })?,
+        lua.create_function(
+            |lua, (list, reverse): (Vec<mlua::LuaString>, Option<bool>)| {
+                let mut list = strings(lua, &list, 0)?;
+                list.sort_by(|a, b| natural(a, b));
+                if reverse == Some(true) {
+                    list.reverse();
+                }
+                Ok(list)
+            },
+        )?,
     )?;
     Ok(table)
 }

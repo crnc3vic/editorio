@@ -6,9 +6,29 @@
 use mlua::{Error, Lua, Result, Table, Value};
 use serde_json::{Map, Number, Value as Json};
 
+use super::limits::{go_on, STORAGE_BYTES};
+
 const DEPTH: usize = 32;
 
-pub fn to_json(value: &Value, depth: usize) -> Result<Json> {
+pub fn too_large() -> Error {
+    Error::runtime("a plugin can store at most 1 MB")
+}
+
+pub fn to_json(lua: &Lua, value: &Value) -> Result<Json> {
+    let mut left = STORAGE_BYTES;
+    convert(lua, value, 0, &mut left)
+}
+
+/// `left` counts down before each copy: a small script can name one text or one table a
+/// million times. No value takes less room in the file than it counts here.
+fn take(left: &mut usize, bytes: usize) -> Result<()> {
+    *left = left.checked_sub(bytes).ok_or_else(too_large)?;
+    Ok(())
+}
+
+fn convert(lua: &Lua, value: &Value, depth: usize, left: &mut usize) -> Result<Json> {
+    go_on(lua)?;
+    take(left, 1)?;
     if depth > DEPTH {
         return Err(Error::runtime("this table is nested too deeply to store"));
     }
@@ -23,8 +43,11 @@ pub fn to_json(value: &Value, depth: usize) -> Result<Json> {
         Value::Number(value) => Number::from_f64(*value)
             .map(Json::Number)
             .ok_or_else(|| Error::runtime("only finite numbers can be stored")),
-        Value::String(value) => Ok(Json::String(super::text::string(value))),
-        Value::Table(table) => table_to_json(table, depth),
+        Value::String(value) => {
+            take(left, value.as_bytes().len())?;
+            Ok(Json::String(super::text::string(value)))
+        }
+        Value::Table(table) => convert_table(lua, table, depth, left),
         other => Err(Error::runtime(format!(
             "a {} cannot be stored",
             other.type_name()
@@ -32,12 +55,12 @@ pub fn to_json(value: &Value, depth: usize) -> Result<Json> {
     }
 }
 
-fn table_to_json(table: &Table, depth: usize) -> Result<Json> {
+fn convert_table(lua: &Lua, table: &Table, depth: usize, left: &mut usize) -> Result<Json> {
     let length = table.raw_len();
     if length > 0 {
         let mut list = Vec::with_capacity(length.min(4096));
         for index in 1..=length {
-            list.push(to_json(&table.raw_get(index)?, depth + 1)?);
+            list.push(convert(lua, &table.raw_get(index)?, depth + 1, left)?);
         }
         if table.clone().pairs::<Value, Value>().count() != length {
             return Err(Error::runtime(
@@ -52,7 +75,9 @@ fn table_to_json(table: &Table, depth: usize) -> Result<Json> {
         let Value::String(key) = key else {
             return Err(Error::runtime("the names in a stored table must be text"));
         };
-        map.insert(super::text::string(&key), to_json(&value, depth + 1)?);
+        take(left, key.as_bytes().len())?;
+        let value = convert(lua, &value, depth + 1, left)?;
+        map.insert(super::text::string(&key), value);
     }
     Ok(Json::Object(map))
 }

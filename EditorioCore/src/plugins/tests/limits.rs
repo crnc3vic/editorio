@@ -129,11 +129,40 @@ fn work_in_rust_stops_at_the_limits_too() {
         "regex.replace(string.rep('a', 600), '.', function() return m end)",
         "editor:select_all({{from = 1, to = 1}, {from = 3, to = 3}}) editor:replace_selections(m .. string.rep(m, 40))",
         "editor:insert(string.rep(m, 40))",
+        "local t = table.create(20000, m) editor:change_lines(function() return t end)",
+        "text.sort(table.create(20000, m))",
     ] {
         let (reply, _) = try_out(30_000, &format!("local m = string.rep('b', 1000000) {call}"));
         let error = reply.error.unwrap_or_default();
         assert!(error.contains("larger than 64 MB"), "{call}: {error}");
     }
+}
+
+#[test]
+fn one_text_named_many_times_is_not_copied_without_end() {
+    let shared =
+        "local m = string.rep('b', 1000000) local t = m for i = 1, 30 do t = { t, t, t, t } end";
+    for value in ["table.create(20000, m)", "t", "{ [m] = m }"] {
+        let begin = Instant::now();
+        let error = start_error(&format!("{shared} editorio.storage.set('t', {value})"));
+        assert!(error.contains("at most 1 MB"), "{value}: {error}");
+        assert!(begin.elapsed() < Duration::from_secs(2), "{value}");
+    }
+    let many = "editor:select_all({}) editorio.choose('x', table.create(5000000, 'b'))";
+    let error = run(many, "a", &[(0, 0)]).error.expect("error");
+    assert!(error.contains("10,000 options"), "{error}");
+    let (_, reply) = Engine::start(
+        "for i = 1, 200 do
+           editorio.command({ title = i .. string.rep('x', 10000000), shortcut = string.rep('y', 10000000), run = print })
+         end",
+        "",
+        Duration::from_secs(60),
+    );
+    assert_eq!(reply.commands.len(), 200, "{:?}", reply.error);
+    assert!(reply
+        .commands
+        .iter()
+        .all(|c| c.title.chars().count() <= 301));
 }
 
 #[test]
