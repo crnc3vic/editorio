@@ -296,7 +296,7 @@ EditorioPlugin *editorio_plugin_open(const uint8_t *script, uint64_t script_len,
                                      const uint8_t *storage, uint64_t storage_len,
                                      uint64_t time_limit_ms, EditorioBuffer *reply);
 
-/// Runs one JSON request with the document's text. Returns within the time limit.
+/// Runs one JSON request with the document's text. Returns at most 3 seconds after the time limit.
 EditorioBuffer editorio_plugin_call(const EditorioPlugin *plugin,
                                     const uint8_t *request, uint64_t request_len,
                                     const uint8_t *document, uint64_t document_len);

@@ -79,7 +79,7 @@ extension MarkdownDocument {
         guard let stamp = DiskStamp(of: url) else { return noteMissingFile() }
         guard isMissingOnDisk || (stamp != lastKnownDiskStamp && stamp != unreadableDiskStamp) else { return }
         // A file that went away and came back: the document counts as edited, the text may still be the saved one.
-        let hasOwnText = isMissingOnDisk ? !AutosaveManager.shared.matchesSavedContent(self)
+        let hasOwnText = isMissingOnDisk ? !AutosaveManager.shared.hasSavedText(self)
                                          : AutosaveManager.shared.needsSave(self)
         isMissingOnDisk = false
 

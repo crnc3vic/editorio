@@ -13,9 +13,9 @@ use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
 use super::editor::EditorState;
-use super::limits::{STORAGE_BYTES, TEXT_BYTES};
+use super::limits::{fits, STORAGE_BYTES};
 use super::storage;
-use super::text::{self, string};
+use super::text::{self, split_lines, string};
 
 pub const EVENTS: [&str; 3] = ["open", "change", "save"];
 
@@ -104,7 +104,8 @@ pub fn install(lua: &Lua) -> Result<()> {
         lua.create_function(|lua, values: MultiValue| {
             let line = values
                 .iter()
-                .map(display)
+                .take(100)
+                .map(|value| Ok(shorten(display(value)?, 2000)))
                 .collect::<Result<Vec<_>>>()?
                 .join(" ");
             state(lua, |state| {
@@ -274,6 +275,9 @@ fn add_event(lua: &Lua, (name, run): (mlua::LuaString, Function)) -> Result<()> 
                 "add events when the plugin starts, not later",
             ));
         }
+        if state.events.len() >= 200 {
+            return Err(Error::runtime("a plugin can have at most 200 events"));
+        }
         state.events.push((name, run));
         Ok(())
     })
@@ -358,9 +362,7 @@ impl Open<'_> {
         let Some(state) = self.0.as_mut() else {
             return Err(closed());
         };
-        if state.text.len().saturating_add(adds) > TEXT_BYTES {
-            return Err(Error::runtime("the text would become larger than 64 MB"));
-        }
+        fits(state.text.len().saturating_add(adds))?;
         work(state);
         Ok(())
     }
@@ -397,9 +399,7 @@ impl UserData for Editor {
         });
         methods.add_method("set_text", |_, this, value: mlua::LuaString| {
             let value = string(&value);
-            if value.len() > TEXT_BYTES {
-                return Err(Error::runtime("the text would become larger than 64 MB"));
-            }
+            fits(value.len())?;
             this.write()?.apply(0, |state| state.set_text(value))
         });
         methods.add_method("selection", |lua, this, ()| {
@@ -443,6 +443,7 @@ impl UserData for Editor {
         methods.add_method("insert", |_, this, value: mlua::LuaString| {
             let value = string(&value);
             let count = this.read(|state| state.selections().len())?;
+            fits(value.len().saturating_mul(count))?;
             this.write()?
                 .apply(value.len().saturating_mul(count), |state| {
                     state.replace_selections(&vec![value; count], true)
@@ -456,7 +457,8 @@ impl UserData for Editor {
                     .map(|r| state.text[r.clone()].to_string())
                     .collect()
             })?;
-            let mut changed = Vec::with_capacity(texts.len());
+            let mut changed: Vec<String> = Vec::with_capacity(texts.len());
+            let mut adds = 0;
             for (index, text) in texts.into_iter().enumerate() {
                 changed.push(match &change {
                     Value::Function(run) => {
@@ -472,8 +474,9 @@ impl UserData for Editor {
                         ))
                     }
                 });
+                adds += changed[index].len();
+                fits(adds)?;
             }
-            let adds = changed.iter().map(String::len).sum();
             // The function may have moved the selections; then the texts no longer belong to them.
             if this.read(|state| state.selections().len())? != changed.len() {
                 return Err(Error::runtime(
@@ -483,18 +486,19 @@ impl UserData for Editor {
             this.write()?
                 .apply(adds, |state| state.replace_selections(&changed, false))
         });
-        methods.add_method("change_lines", |_, this, change: Function| {
-            change_lines(this, &change)
+        methods.add_method("change_lines", |lua, this, change: Function| {
+            change_lines(lua, this, &change)
         });
     }
 }
 
 /// Hands each block of selected lines to `change` and writes back the lines it returns.
-fn change_lines(editor: &Editor, change: &Function) -> Result<()> {
+fn change_lines(lua: &Lua, editor: &Editor, change: &Function) -> Result<()> {
     let state = editor.read(EditorState::clone)?;
     let blocks = state.line_blocks();
     let whole = blocks.len() == 1 && state.selections().iter().all(|r| r.is_empty());
-    let mut results = Vec::with_capacity(blocks.len());
+    let mut results: Vec<String> = Vec::with_capacity(blocks.len());
+    let mut adds = 0;
     for block in &blocks {
         let text = &state.text[block.clone()];
         let ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -504,10 +508,7 @@ fn change_lines(editor: &Editor, change: &Function) -> Result<()> {
         } else {
             text
         };
-        let lines: Vec<&str> = body
-            .split('\n')
-            .map(|l| l.strip_suffix('\r').unwrap_or(l))
-            .collect();
+        let lines = lua.create_sequence_from(split_lines(body))?;
         let closing = &text[body.strip_suffix('\r').unwrap_or(body).len()..];
         match change.call::<Option<Vec<mlua::LuaString>>>(lines)? {
             Some(lines) => {
@@ -516,8 +517,9 @@ fn change_lines(editor: &Editor, change: &Function) -> Result<()> {
             }
             None => results.push(text.to_string()),
         }
+        adds += results[results.len() - 1].len();
+        fits(adds)?;
     }
-    let adds = results.iter().map(String::len).sum();
     editor.write()?.apply(adds, |state| {
         let before = state.selections().to_vec();
         state.select(blocks);

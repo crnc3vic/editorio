@@ -824,3 +824,71 @@ fn the_border_carries_nul_and_survives_bad_input() {
         );
     }
 }
+
+#[test]
+fn work_in_rust_stops_at_the_limits_too() {
+    let try_out = |body: &str| {
+        let script =
+            format!("editorio.command({{ title = 'T', run = function(editor) {body} end }})");
+        let (engine, _) = Engine::start(&script, "", Duration::from_millis(500));
+        let begin = Instant::now();
+        let reply = engine.expect("a plugin").handle(
+            Request::Command {
+                index: 0,
+                document: document(&[(0, 1), (2, 3)]),
+            },
+            "a b".into(),
+        );
+        (reply, begin.elapsed())
+    };
+    // A search for each of 400,000 matches, and each one runs to the end of the text.
+    for call in [
+        "regex.count(s, p)",
+        "regex.all(s, p)",
+        "regex.replace(s, p, 'x')",
+        "regex.replace(s, p, function() return 'x' end)",
+        "pcall(regex.count, s, p) while true do pcall(regex.count, s, p) end",
+        "string.find(string.rep('a', 200000), string.rep('a*', 30) .. 'b')",
+        "string.gsub(s, string.rep('.-', 20) .. 'b', '')",
+    ] {
+        let (reply, time) = try_out(&format!(
+            "local s, p = string.rep('A', 400000), '.*[^A-Z]|[A-Z]' {call}"
+        ));
+        assert!(reply.timed_out, "{call}");
+        assert!(time < Duration::from_secs(5), "{call} took {time:?}");
+    }
+    for call in [
+        "regex.replace(string.rep('a', 600), '.', m)",
+        "regex.replace(m, '.+', string.rep('$0', 100000))",
+        "regex.replace(string.rep('a', 600), '.', function() return m end)",
+        "editor:select_all({{from = 1, to = 1}, {from = 3, to = 3}}) editor:replace_selections(m .. string.rep(m, 40))",
+        "editor:insert(string.rep(m, 40))",
+    ] {
+        let (reply, _) = try_out(&format!("local m = string.rep('b', 1000000) {call}"));
+        let error = reply.error.unwrap_or_default();
+        assert!(error.contains("larger than 64 MB"), "{call}: {error}");
+    }
+}
+
+#[test]
+fn a_search_that_nothing_can_stop_loses_the_plugin() {
+    let script = "local text = {}\n\
+        for i = 1, 300000 do text[i] = math.random() < 0.5 and 'a' or 'b' end\n\
+        text = table.concat(text)\n\
+        editorio.command({ title = 'T', run = function() regex.find(text, '[ab]*a[ab]{9000}c') end })";
+    let (engine, reply) = Engine::start(script, "", Duration::from_secs(1));
+    let mut engine = engine.unwrap_or_else(|| panic!("{:?}", reply.error));
+    let command = || Request::Command {
+        index: 0,
+        document: document(&[(0, 0)]),
+    };
+    let begin = Instant::now();
+    assert!(engine.handle(command(), String::new()).timed_out);
+    assert!(engine.handle(command(), String::new()).error.is_some());
+    drop(engine);
+    assert!(
+        begin.elapsed() < Duration::from_secs(6),
+        "{:?}",
+        begin.elapsed()
+    );
+}

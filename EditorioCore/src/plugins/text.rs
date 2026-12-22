@@ -1,14 +1,17 @@
 // EditorioCore — the `text` and `regex` functions for plugins
 //
-// The heavy work of a text plugin happens here, in Rust. The regex engine runs in
-// linear time, so no pattern can hang the app.
+// The heavy work of a text plugin happens here, in Rust. One regex search takes time in
+// proportion to the text, whatever the pattern. A walk over all matches can take that for
+// each match, so it looks at the time limit and at the size of the result in between.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use mlua::{Error, Function, Lua, Result, Table, Value};
+use mlua::{Error, Lua, Result, Table, Value};
 use regex::{Captures, Regex};
+
+use super::limits::{fits, go_on};
 
 pub fn string(value: &mlua::LuaString) -> String {
     String::from_utf8_lossy(&value.as_bytes()).into_owned()
@@ -101,6 +104,12 @@ fn width(text: &str) -> usize {
         .sum()
 }
 
+/// The lines without their endings.
+pub fn split_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+}
+
 pub fn text_library(lua: &Lua) -> Result<Table> {
     let table = lua.create_table()?;
     let map = |name: &str, change: fn(&str) -> String| -> Result<()> {
@@ -127,11 +136,8 @@ pub fn text_library(lua: &Lua) -> Result<Table> {
 
     table.set(
         "lines",
-        lua.create_function(|_, value: mlua::LuaString| {
-            Ok(string(&value)
-                .split('\n')
-                .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
-                .collect::<Vec<_>>())
+        lua.create_function(|lua, value: mlua::LuaString| {
+            lua.create_sequence_from(split_lines(&string(&value)))
         })?,
     )?;
     table.set(
@@ -216,6 +222,7 @@ pub fn regex_library(lua: &Lua) -> Result<Table> {
                 let regex = compile(&shared, &pattern)?;
                 let list = lua.create_table()?;
                 for (index, found) in regex.captures_iter(&string(&text)).enumerate() {
+                    go_on(lua)?;
                     list.raw_set(index + 1, describe(lua, &found)?)?;
                 }
                 Ok(list)
@@ -227,10 +234,13 @@ pub fn regex_library(lua: &Lua) -> Result<Table> {
     table.set(
         "count",
         lua.create_function(
-            move |_, (text, pattern): (mlua::LuaString, mlua::LuaString)| {
-                Ok(compile(&shared, &pattern)?
-                    .find_iter(&string(&text))
-                    .count())
+            move |lua, (text, pattern): (mlua::LuaString, mlua::LuaString)| {
+                let mut count = 0;
+                for _ in compile(&shared, &pattern)?.find_iter(&string(&text)) {
+                    go_on(lua)?;
+                    count += 1;
+                }
+                Ok(count)
             },
         )?,
     )?;
@@ -242,8 +252,24 @@ pub fn regex_library(lua: &Lua) -> Result<Table> {
                 let regex = compile(&cache, &pattern)?;
                 let text = string(&text);
                 match change {
-                    Value::String(with) => Ok(regex.replace_all(&text, string(&with)).into_owned()),
-                    Value::Function(with) => replace_with(lua, &regex, &text, &with),
+                    Value::String(with) => {
+                        let with = string(&with);
+                        let groups = with.matches('$').count();
+                        replace(lua, &regex, &text, |found, result| {
+                            // No group is longer than the match.
+                            let most = found[0].len().saturating_mul(groups) + with.len();
+                            fits(result.len().saturating_add(most))?;
+                            found.expand(&with, result);
+                            Ok(())
+                        })
+                    }
+                    Value::Function(with) => replace(lua, &regex, &text, |found, result| {
+                        match with.call::<Option<mlua::LuaString>>(describe(lua, found)?)? {
+                            Some(value) => result.push_str(&string(&value)),
+                            None => result.push_str(&found[0]),
+                        }
+                        fits(result.len())
+                    }),
                     _ => Err(Error::runtime("regex.replace needs a string or a function")),
                 }
             },
@@ -252,16 +278,20 @@ pub fn regex_library(lua: &Lua) -> Result<Table> {
     Ok(table)
 }
 
-fn replace_with(lua: &Lua, regex: &Regex, text: &str, with: &Function) -> Result<String> {
+/// The text with each match replaced by what `write` puts at the end of the result.
+fn replace(
+    lua: &Lua,
+    regex: &Regex,
+    text: &str,
+    mut write: impl FnMut(&Captures, &mut String) -> Result<()>,
+) -> Result<String> {
     let mut result = String::with_capacity(text.len());
     let mut last = 0;
     for found in regex.captures_iter(text) {
+        go_on(lua)?;
         let Some(all) = found.get(0) else { continue };
         result.push_str(&text[last..all.start()]);
-        match with.call::<Option<mlua::LuaString>>(describe(lua, &found)?)? {
-            Some(value) => result.push_str(&string(&value)),
-            None => result.push_str(all.as_str()),
-        }
+        write(&found, &mut result)?;
         last = all.end();
     }
     result.push_str(&text[last..]);

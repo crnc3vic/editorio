@@ -19,6 +19,10 @@ enum HTMLToken: Equatable {
 struct HTMLTokenizer {
     private let bytes: [UInt8]
     private var position = 0
+    /// Set by a tag that never ends. What follows is read without quotes, so each search
+    /// for a `>` ends at the next one, and never again at the end of the text.
+    private var ignoresQuotes = false
+    private let lastEnd: Int
 
     static func tokens(in source: String) -> [HTMLToken] {
         var tokenizer = HTMLTokenizer(bytes: Array(source.utf8))
@@ -27,7 +31,10 @@ struct HTMLTokenizer {
         return tokens
     }
 
-    private init(bytes: [UInt8]) { self.bytes = bytes }
+    private init(bytes: [UInt8]) {
+        self.bytes = bytes
+        lastEnd = bytes.lastIndex(of: UInt8(ascii: ">")) ?? -1
+    }
 
     private mutating func next() -> [HTMLToken]? {
         guard position < bytes.count else { return nil }
@@ -44,6 +51,7 @@ struct HTMLTokenizer {
 
     /// The tag at `position`, or nil (and no movement) when the text there is no tag.
     private mutating func tag() -> HTMLToken? {
+        guard position < lastEnd else { return nil }
         let start = position
         var index = position + 1
         let isEnd = index < bytes.count && bytes[index] == UInt8(ascii: "/")
@@ -63,7 +71,12 @@ struct HTMLTokenizer {
             let (key, value) = attribute()
             if attributes[key] == nil { attributes[key] = value }
         }
-        guard position < bytes.count else { position = start; return nil }
+        guard position < bytes.count else {
+            position = start
+            if ignoresQuotes { return nil }
+            ignoresQuotes = true
+            return tag()
+        }
         position += 1
         return isEnd ? .end(name) : .start(name: name, attributes: attributes, closed: closed)
     }
@@ -82,7 +95,7 @@ struct HTMLTokenizer {
         guard position < bytes.count else { return (key, "") }
         let quote = bytes[position]
         let valueStart: Int
-        if quote == UInt8(ascii: "\"") || quote == UInt8(ascii: "'") {
+        if !ignoresQuotes, Self.isOne(of: "\"'", quote) {
             position += 1
             valueStart = position
             while position < bytes.count, bytes[position] != quote { position += 1 }

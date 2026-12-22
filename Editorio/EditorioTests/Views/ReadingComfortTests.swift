@@ -46,8 +46,9 @@ final class ReadingComfortTests: WindowTestCase {
     func test_theTextAlwaysFitsThePane() throws {
         try open(String(repeating: "Some words in a line of text that is long enough to wrap around.\n\n", count: 120))
         func check(_ step: String) throws {
-            RunLoop.main.run(until: Date() + 0.05)
             let clip = try XCTUnwrap(preview.enclosingScrollView?.contentView)
+            RunLoop.main.run(until: Date() + 0.05)
+            wait(step) { self.preview.frame.width == clip.bounds.width }
             XCTAssertEqual(preview.frame.width, clip.bounds.width, step)
             XCTAssertGreaterThan(preview.frame.height, clip.bounds.height, step)
             XCTAssertEqual(try XCTUnwrap(preview.textContainer).size.width, clip.bounds.width - 2 * preview.textContainerInset.width, accuracy: 1, step)

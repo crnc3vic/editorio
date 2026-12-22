@@ -88,4 +88,49 @@ final class UnseenVersionTests: DiskTestCase {
         try Data("text again\n".utf8).write(to: url, options: .atomic)
         wait("the question") { self.asked >= 1 }
     }
+
+    // MARK: A change that the quick hash of a long text does not see
+
+    private var longText: String {
+        String(repeating: "word and more words here\n", count: 40) + "- [ ] task\n" + String(repeating: "tail text of the file\n", count: 200)
+    }
+
+    private func tick(_ document: MarkdownDocument) throws {
+        let box = (document.markdownContent as NSString).range(of: "[ ]")
+        let source = try XCTUnwrap(controller.contentContainer?.sourceViewController)
+        XCTAssertTrue(source.replaceAsUser(NSRange(location: box.location + 1, length: 1), with: "x"))
+    }
+
+    func test_aTickedBox_isTextOfYourOwn_whenTheFileGoesAndComesBack() throws {
+        let (document, url) = try open(longText)
+        try tick(document)
+        try FileManager.default.removeItem(at: url)
+        wait("missing") { document.isMissingOnDisk }
+        try Data(("other version\n" + longText).utf8).write(to: url)
+        wait("the question") { self.asked == 1 }
+        XCTAssertTrue(document.markdownContent.contains("[x] task"))
+    }
+
+    func test_aTickedBox_takenBack_reachesTheDisk() throws {
+        let (document, url) = try open(longText)
+        try tick(document)
+        AutosaveManager.shared.autosaveNow(document)
+        wait("saved") { (try? String(contentsOf: url, encoding: .utf8))?.contains("[x] task") == true }
+        document.undoManager?.undo()
+        XCTAssertTrue(AutosaveManager.shared.needsSave(document))
+        AutosaveManager.shared.flushAllPendingSaves()
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("[ ] task"))
+        XCTAssertFalse(AutosaveManager.shared.needsSave(document))
+    }
+
+    func test_typedAndTakenBack_isNothingToSave() throws {
+        let (document, url) = try open(longText)
+        let before = DiskStamp(of: url)
+        try tick(document)
+        document.undoManager?.undo()
+        document.updateChangeCount(.changeCleared)
+        XCTAssertFalse(AutosaveManager.shared.needsSave(document))
+        AutosaveManager.shared.flushAllPendingSaves()
+        XCTAssertEqual(DiskStamp(of: url), before, "the file is not written again")
+    }
 }

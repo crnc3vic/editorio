@@ -78,6 +78,16 @@ extension ContentContainerViewController {
         }
     }
 
+    /// What is selected, as it stands in the source or as it is read in the preview.
+    var selectedText: (text: String, fromSource: Bool)? {
+        let editor = sourceViewController?.editableTextView()
+        let fromSource = isShowingSource || (isSplitView && editor.map { view.window?.firstResponder === $0 } == true)
+        guard let shown = fromSource ? editor : previewViewController?.visibleTextView else { return nil }
+        let range = shown.selectedRange()
+        guard range.length > 0, range.length <= WordCount.maxBytes else { return nil }
+        return ((shown.string as NSString).substring(with: range), fromSource)
+    }
+
     /// The source of the selection. One in the preview counts from its first to its last source line, so no mark is cut in two.
     func selectedMarkdown(of document: MarkdownDocument) -> String? {
         let text = document.markdownContent as NSString

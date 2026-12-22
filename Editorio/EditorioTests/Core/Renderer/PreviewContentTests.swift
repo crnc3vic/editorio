@@ -103,6 +103,27 @@ final class PreviewContentTests: XCTestCase {
         XCTAssertTrue(text("<div>\n" + String(repeating: "<div>", count: 300) + "deep").contains("deep"))
     }
 
+    func test_brokenHTML_isFast() {
+        for piece in ["<a ", "<a =\"", "<a =\">", "<a ='><b ", "<!--", "<!", "<", "</", "</b>", "<b>", "<li>", "<b></i>", "<td>", "<script>", "&", "&amp", "<a b=c ", "<p><li>"] {
+            for end in ["", "\"", "'>", ">"] {
+                /// Processor time, so other work on the machine does not count.
+                func time(_ length: Int) -> Double {
+                    let source = "<div>\n" + String(repeating: piece, count: length / piece.utf8.count) + end
+                    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                    _ = HTMLNode.tree(from: source)
+                    return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+                }
+                let (short, long) = (time(20_000), time(80_000))
+                XCTAssertLessThan(long, max(0.5, short * 8), "\(piece) … \(end): \(short) s and \(long) s")
+            }
+        }
+    }
+
+    func test_aTagWithAnOpenQuote_takesNoTextAway() {
+        XCTAssertEqual(text("<div>\n<a href=\"x>one</a> <b>two</b>\n</div>"), "one two")
+        XCTAssertEqual(text("<div>\na < b and <b>c</b> <i"), "a < b and c <i")
+    }
+
     func test_htmlHeading_keepsScrollSyncAnchorsInStep() {
         let source = "<h1>Logo</h1>\n\n# One\n\n## Two"
         var anchors = 0

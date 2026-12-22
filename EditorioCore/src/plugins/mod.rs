@@ -6,7 +6,7 @@
 // the app applies.
 //
 // What the engine guarantees, whatever the script does:
-//   - it returns within the time limit (`limits`),
+//   - it returns soon after the time limit (`limits`),
 //   - it stays under the memory limit,
 //   - it reaches only the functions listed in `api`.
 

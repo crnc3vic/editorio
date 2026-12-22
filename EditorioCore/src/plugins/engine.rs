@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::api::{self, Command, Editor, Effects, Phase, Question, State};
 use super::editor::{Edit, EditorState};
-use super::limits::{Watchdog, MEMORY_BYTES};
+use super::limits::{Run, Watchdog, MEMORY_BYTES};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -71,13 +71,18 @@ struct Paused {
     options: Vec<String>,
 }
 
-pub struct Engine {
+/// One plugin. Empty after a script that would not stop: the thread that still runs it owns
+/// the virtual machine then, and both go when it ends.
+pub struct Engine(Option<Machine>);
+
+struct Machine {
     // Fields drop in this order: what lives in the machine goes before the machine.
     paused: Option<Paused>,
     watchdog: Watchdog,
     lua: Lua,
     limit: Duration,
     calls: u64,
+    is_lost: bool,
 }
 
 impl Engine {
@@ -95,14 +100,15 @@ impl Engine {
                 )
             }
         };
-        let engine = Engine {
+        let mut engine = Machine {
             paused: None,
             watchdog: Watchdog::install(&lua),
             lua,
             limit,
             calls: 0,
+            is_lost: false,
         };
-        let lua = engine.lua.clone();
+        let (lua, script) = (engine.lua.clone(), script.to_string());
         let outcome = engine.watchdog.guard(limit, move || {
             // Text only: compiled Luau bytecode is not checked and could break the machine.
             lua.load(script)
@@ -111,6 +117,10 @@ impl Engine {
                 .exec()
         });
         let mut reply = engine.reply(outcome);
+        if engine.is_lost {
+            std::mem::forget(engine);
+            return (None, reply);
+        }
         if reply.error.is_some() {
             return (None, reply);
         }
@@ -124,10 +134,26 @@ impl Engine {
             reply.events.sort();
             reply.events.dedup();
         }
-        (Some(engine), reply)
+        (Some(Engine(Some(engine))), reply)
     }
 
     pub fn handle(&mut self, request: Request, text: String) -> Reply {
+        let Some(machine) = &mut self.0 else {
+            return Reply {
+                error: Some("the plugin is closed".into()),
+                ..Reply::default()
+            };
+        };
+        let reply = machine.handle(request, text);
+        if machine.is_lost {
+            std::mem::forget(self.0.take());
+        }
+        reply
+    }
+}
+
+impl Machine {
+    fn handle(&mut self, request: Request, text: String) -> Reply {
         match request {
             Request::Command { index, document } => self.command(index, document, text),
             Request::Event { name, document } => self.event(&name, document, text),
@@ -181,7 +207,9 @@ impl Engine {
                 .iter()
                 .try_for_each(|run| run.call::<()>(given.clone()))
         });
-        close(&editor);
+        if !matches!(outcome, Run::Lost) {
+            close(&editor);
+        }
         self.reply(outcome)
     }
 
@@ -206,14 +234,18 @@ impl Engine {
         &mut self,
         thread: Thread,
         editor: Editor,
-        value: impl FnOnce(&Lua) -> mlua::Result<MultiValue> + Send,
+        value: impl FnOnce(&Lua) -> mlua::Result<MultiValue> + Send + 'static,
     ) -> Reply {
         let (lua, running) = (self.lua.clone(), thread.clone());
         let outcome = self.watchdog.guard(self.limit, move || {
             running.resume::<()>(value(&lua)?)?;
             Ok(running.is_resumable())
         });
-        let waiting = matches!(outcome, Some((Ok(true), false)));
+        if matches!(outcome, Run::Lost) {
+            std::mem::forget(thread);
+            return self.reply(outcome);
+        }
+        let waiting = matches!(outcome, Run::Ended(Ok(true), false));
         let question = self
             .lua
             .app_data_mut::<State>()
@@ -261,19 +293,21 @@ impl Engine {
     }
 
     /// Collects what the script did. After an error only the log and the storage count.
-    fn reply<T>(&self, outcome: Option<(mlua::Result<T>, bool)>) -> Reply {
+    fn reply<T>(&mut self, outcome: Run<mlua::Result<T>>) -> Reply {
         let mut reply = Reply::default();
-        if let Some(mut state) = self.lua.app_data_mut::<State>() {
+        if matches!(outcome, Run::Lost) {
+            self.is_lost = true;
+        } else if let Some(mut state) = self.lua.app_data_mut::<State>() {
             reply.effects = std::mem::take(&mut state.effects);
         }
         match outcome {
-            None => reply.error = Some("the plugin engine failed".into()),
-            Some((_, true)) => {
+            Run::Failed => reply.error = Some("the plugin engine failed".into()),
+            Run::Ended(_, true) | Run::Lost => {
                 reply.timed_out = true;
                 reply.error = Some("the plugin took too long".into());
             }
-            Some((Err(error), _)) => reply.error = Some(explain(&error)),
-            Some((Ok(_), _)) => {}
+            Run::Ended(Err(error), _) => reply.error = Some(explain(&error)),
+            Run::Ended(Ok(_), _) => {}
         }
         if reply.error.is_some() {
             reply.effects.copy = None;

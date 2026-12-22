@@ -56,12 +56,14 @@ final class AutosaveManager {
     /// because that file is over its §6 size budget. Entries are pruned in the
     /// sweep once a document is no longer open, so this cannot leak.
     private var lastSavedContentHashes: [ObjectIdentifier: Int] = [:]
+    /// `textVersion` at that moment. The hash misses a change of the same length in the
+    /// middle of a long text, such as a ticked box; the version never does.
+    private var lastSavedVersions: [ObjectIdentifier: Int] = [:]
 
     /// Hash used for save-state comparison: `NSString.hash`, O(1) — CFStringHash
     /// samples 96 UTF-16 units of a long string plus its length (~64 ns on 10 MB,
     /// measured), so it also runs per keystroke from the recovery change hook.
-    /// A PRE-FILTER only: equal hashes do not prove equal text. Additive uses
-    /// (UX-03 `needsSave`) are safe; anything that SUPPRESSES protection on a
+    /// A PRE-FILTER only: equal hashes do not prove equal text. Whoever acts on a
     /// match must confirm exactly (`CrashRecoveryManager.verifyOnDisk`).
     private func contentHash(of document: MarkdownDocument) -> Int {
         return document.markdownContentBacking.hash
@@ -71,6 +73,7 @@ final class AutosaveManager {
     /// every successful write, whatever triggered it.
     func recordSavedState(_ document: MarkdownDocument) {
         lastSavedContentHashes[ObjectIdentifier(document)] = contentHash(of: document)
+        lastSavedVersions[ObjectIdentifier(document)] = document.textVersion
         releaseTerminationHold(document)
     }
 
@@ -95,10 +98,19 @@ final class AutosaveManager {
     }
 
     private func contentDiffersFromDisk(_ document: MarkdownDocument) -> Bool {
-        guard let saved = lastSavedContentHashes[ObjectIdentifier(document)] else {
-            return false
-        }
-        return saved != contentHash(of: document)
+        let id = ObjectIdentifier(document)
+        guard let saved = lastSavedContentHashes[id], lastSavedVersions[id] != document.textVersion else { return false }
+        guard saved == contentHash(of: document), let url = document.fileURL,
+              let (text, _) = try? FileEncodingDetector.decodeFile(at: url),
+              document.markdownContentBacking.isEqual(to: text) else { return true }
+        lastSavedVersions[id] = document.textVersion  // typed and taken back
+        return false
+    }
+
+    /// True when the text is the one that was last read or written. Safe for a file that is
+    /// gone: a text that was changed and changed back counts as new.
+    func hasSavedText(_ document: MarkdownDocument) -> Bool {
+        lastSavedVersions[ObjectIdentifier(document)] == document.textVersion
     }
 
     /// True when `document` should be written: either AppKit thinks it is
@@ -289,6 +301,7 @@ final class AutosaveManager {
         // Drop hash baselines for documents that have since closed.
         let live = Set(documents.map(ObjectIdentifier.init))
         lastSavedContentHashes = lastSavedContentHashes.filter { live.contains($0.key) }
+        lastSavedVersions = lastSavedVersions.filter { live.contains($0.key) }
         for doc in documents where needsSave(doc) {
             performAutosave(doc)
         }

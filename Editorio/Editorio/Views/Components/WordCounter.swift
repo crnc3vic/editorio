@@ -54,11 +54,11 @@ final class WordCounter {
         }
         let known = totalIsOld ? nil : total
         let markdown = known == nil ? document.markdownContent : ""
-        let selection = container.selectedMarkdown(of: document)
+        let selection = container.selectedText
         totalIsOld = false
         Self.queue.async { [weak self] in
             let total = known ?? WordCount.of(markdown: markdown)
-            let selected = selection.flatMap { WordCount.of(markdown: $0) }
+            let selected = selection.flatMap { $0.fromSource ? WordCount.of(markdown: $0.text) : WordCount.of(text: $0.text) }
             DispatchQueue.main.async {
                 guard let self, self.run == current else { return }
                 self.total = total

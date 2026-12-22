@@ -200,7 +200,11 @@ class MarkdownDocument: NSDocument {
         _backingStorage.replaceCharacters(in: NSRange(location: 0, length: len),
                                           with: newValue)
         _markdownContentCache = newValue
+        textVersion += 1
     }
+
+    /// Goes up with each change of the text.
+    private(set) var textVersion = 0
 
     /// `NSMutableString` backing (read-only access for callers that
     /// want the canonical mutable storage without round-tripping
@@ -694,10 +698,6 @@ class MarkdownDocument: NSDocument {
     override func save(_ sender: Any?) {
         // Sync content from source view before any save operation
         syncContentFromSourceView()
-        #if DEBUG
-        NSLog("[SAVE] save(_:) called - fileURL: %@, fileType: %@, isEdited: %d",
-              fileURL?.absoluteString ?? "nil", fileType ?? "nil", isDocumentEdited ? 1 : 0)
-        #endif
         super.save(sender)
         // Record the just-written content as the on-disk state so the autosave
         // sweep's hash comparison stays accurate after a manual ⌘S (UX-03).
@@ -1787,6 +1787,7 @@ extension MarkdownDocument {
             _backingStorage.replaceCharacters(in: safeRange, with: edit.replacement)
         }
         _markdownContentCache = nil
+        textVersion += 1
         appliedHighlightState = nil
 
         let normalised = TextEdit(range: safeRange, replacement: edit.replacement)

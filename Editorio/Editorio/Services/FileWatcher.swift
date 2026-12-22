@@ -5,7 +5,7 @@
 //  Says when the file at a path has a new version, whoever wrote it.
 //
 //  `NSFilePresenter` hears only about programs that coordinate their writes. Git,
-//  a terminal, most editors and AI agents do not: they write in place, or put a new
+//  a terminal and most editors do not: they write in place, or put a new
 //  file over the old one. This watches the file itself and follows the path when the
 //  file behind it is replaced. The kernel says nothing about files on a server, so
 //  coming back to Editorio counts as a reason to look too.
