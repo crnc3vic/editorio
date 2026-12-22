@@ -53,15 +53,19 @@ extension StableScrollGeometry {
                 putBack(0, at: 0, tolerance: 1.5 * clip.height)
                 return true
             }
-            readerPlace = (actual, clip.minY)
+            readerPlace = (actual, clip.minY, 0)
             return false
         }
-        let expected = max(0, min(before + (step ?? 0), modelHeight - clip.height))
+        let owed = last?.owed ?? 0, bottom = modelHeight - clip.height
+        let expected = max(0, min(before + (step ?? 0), bottom))
         // Less far than the wheel went is right too: a picture is one row in the model, however high.
+        // Or TextKit still shows the text from before the step, and a later pass brings the rest.
+        let far = max(0, min(before + (step ?? 0) + owed, bottom))
         let tolerance = 1.5 * clip.height
-        let near = (min(before, expected) - tolerance)...(max(before, expected) + tolerance)
+        let near = (min(before, expected, far) - tolerance)...(max(before, expected, far) + tolerance)
         if let actual, near.contains(actual), !isFalseTop {
-            readerPlace = (actual, clip.minY)
+            let most = max(abs(step ?? 0), abs(owed))  // one step at most: the way over a picture does not add up
+            readerPlace = (actual, clip.minY, max(-most, min(far - actual, most)))
             return false
         }
         Self.trace?("lost: at \(Int(actual ?? -1)), expected \(Int(expected))")
@@ -94,7 +98,7 @@ extension StableScrollGeometry {
             let clip = scrollView.contentView.bounds
             guard let top = modelYAtTop(of: clip), abs(top - expected) <= tolerance, !isAtFalseTop(top, clip) else { continue }
             pendingTarget = nil
-            readerPlace = (top, clip.minY)
+            readerPlace = (top, clip.minY, 0)
             // The way there can have stretched the frame far past the end.
             endCorrection = max(correction, clip.minY - top, clip.maxY - modelHeight)
             applyHeight()

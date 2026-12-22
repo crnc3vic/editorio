@@ -202,6 +202,30 @@ extension LargeFileMinimapScrollTests {
         XCTAssertEqual(clip.bounds.minY, 0, accuracy: 0.5)
     }
 
+    /// T23: after a wheel step, TextKit can show the text from before it once more and the right text
+    /// in the pass after that. The right text stays: the wheel was stuck when it was put back.
+    func test_T23_textThatComesOnePassLate_isNotPutBack() {
+        let (window, editor, _) = makeWindowedEditor(sections: 600)
+        defer { window.orderOut(nil) }
+        let geometry = editor.scrollGeometry!, clip = editor.editorScrollView.contentView
+        for step: CGFloat in [-4_000, 4_000] {
+            XCTAssertTrue(geometry.scroll(toOffset: 100_000))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let before = geometry.modelYAtTop(of: clip.bounds)!
+            geometry.readerPlace = (before, clip.bounds.minY - step, 0)
+            geometry.wheelStep = step
+            XCTAssertFalse(geometry.keptPlace(clip: clip.bounds, hasText: true), "the first pass: still the old text")
+            let place = geometry.readerPlace!
+            XCTAssertTrue(geometry.scroll(toOffset: geometry.offset(atY: before + step)!))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let there = clip.bounds.minY
+            geometry.readerPlace = (place.modelY, there, place.owed)
+            geometry.wheelStep = nil
+            XCTAssertFalse(geometry.keptPlace(clip: clip.bounds, hasText: true), "the second pass, by \(step)")
+            XCTAssertEqual(clip.bounds.minY, there, accuracy: 0.5)
+        }
+    }
+
     private func sendWheel(_ editor: LargeFileEditorView, by delta: Int32) {
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)

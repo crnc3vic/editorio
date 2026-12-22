@@ -64,9 +64,9 @@ final class StableScrollGeometry {
     /// When the width last changed: clip moves soon after are TextKit's
     /// re-layout, not the reader scrolling.
     var widthChangedAt: CFTimeInterval = 0
-    /// The text at the clip top after the last pass, as the model's y, and the clip then; and how
-    /// far a wheel moved the clip since (nil: not at all). See +Continuity.
-    var readerPlace: (modelY: CGFloat, clipY: CGFloat)?
+    /// The text at the clip top after the last pass, as the model's y, the clip then, and how much
+    /// further the wheel pointed; and how far a wheel moved the clip since (nil: not at all). See +Continuity.
+    var readerPlace: (modelY: CGFloat, clipY: CGFloat, owed: CGFloat)?
     var wheelStep: CGFloat?
     /// The first line did not come to the clip at 0: no new try until the reader scrolls. See +Continuity.
     var gaveUpAtTop = false
