@@ -15,8 +15,8 @@
     "NSDocument asks before a save by hand overwrites a file with another modification date"
   ],
   "covered": {
-    "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift": "d48a5464ef5a4b1700ce219608f0981fa083b09255c1e0907036d119750b34d2",
-    "Editorio/Editorio/Services/AutosaveManager.swift": "8012086feba58cbe958261cf73f6b66a1bf6536eb47eca66e0f1a79d30c9dc7d"
+    "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift": "9d8f481f17e0050a7de9b0e3e673fdbe7c308df1bff1fbeb909835054672f8d3",
+    "Editorio/Editorio/Services/AutosaveManager.swift": "1f0d13a1e88e5ebe8af35df9e4aa2aaee004f7e385c78bbc6a568e505f58bb12"
   },
   "model_only": "The real code needs AppKit windows and a Mac test run. The same paths run there as UnseenVersionTests.",
   "checks": [
@@ -118,11 +118,21 @@
     }
   },
   "synced": {
-    "commit": "b5132f1",
+    "commit": "ec61456",
     "date": "2026-12-22",
     "files": [
       "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
       "Editorio/Editorio/Services/AutosaveManager.swift"
     ]
-  }
+  },
+  "sync_log": [
+    {
+      "date": "2026-12-22",
+      "note": "AutosaveManager: own text is recognised by textVersion instead of a sampled hash, and checkDisk uses it; the steps and guards of the model are the same",
+      "code": [
+        "Editorio/Editorio/Document/MarkdownDocument+ExternalChanges.swift",
+        "Editorio/Editorio/Services/AutosaveManager.swift"
+      ]
+    }
+  ]
 }
