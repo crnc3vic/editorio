@@ -6,7 +6,7 @@
 import XCTest
 @testable import Editorio
 
-/// The Velvet pair: in the list, readable, and following the system's light and dark.
+/// The Velvet pair: in the list, readable (with the default pair), and following the system's light and dark.
 final class VelvetThemeTests: XCTestCase {
     private let ids = ["velvet-dark", "velvet-light"]
 
@@ -22,7 +22,7 @@ final class VelvetThemeTests: XCTestCase {
     }
 
     func test_everyTextColour_isReadable() throws {
-        for id in ids {
+        for id in ids + ["heather-dark", "heather-light"] {
             let theme = try XCTUnwrap(ThemeManager.shared.loadTheme(for: id))
             let syntax = theme.syntaxColors
             for color in [theme.textColor, theme.headingColor, theme.linkColor, theme.codeTextColor, theme.blockquoteColor,
