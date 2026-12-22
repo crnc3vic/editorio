@@ -71,15 +71,9 @@ final class TestFilesTests: XCTestCase {
 
     /// A file over 50 MB that is not UTF-8 has no text in memory: each way to save it writes the bytes of the file.
     func test_saveOfALargeFileWithADamagedByte_keepsTheBytes() throws {
-        let line = Data("A line of a large file, long enough to need fewer of them.\n".utf8)
-        var bytes = Data(capacity: 52 << 20)
-        while bytes.count <= 51 << 20 { bytes.append(line) }
-        bytes[bytes.count / 2] = 0xFF
-        let file = folder.appendingPathComponent("large.md"), other = folder.appendingPathComponent("other.md")
-        try bytes.write(to: file)
-        let document = try MarkdownDocument(contentsOf: file, ofType: MarkdownDocument.markdownTypeName)
+        let (document, file, bytes) = try openDamagedLargeFile()
         defer { document.close() }
-        XCTAssertTrue(document.isMemoryMappedMode)
+        let other = folder.appendingPathComponent("other.md")
 
         XCTAssertNil(save(document, to: file))
         XCTAssertTrue(try Data(contentsOf: file) == bytes, "Save changed the file")
@@ -89,6 +83,41 @@ final class TestFilesTests: XCTestCase {
         try FileManager.default.removeItem(at: file)
         try document.write(to: file, ofType: MarkdownDocument.markdownTypeName)
         XCTAssertTrue(try Data(contentsOf: file) == bytes, "a save after the file was deleted lost text")
+    }
+
+    /// Another app writes into the same file, so the mapped bytes are of no version: no save may write them.
+    func test_saveOfALargeFileThatChangedInPlace_writesNothing() throws {
+        let (document, file, _) = try openDamagedLargeFile()
+        defer { document.close() }
+        let writer = try FileHandle(forWritingTo: file)
+        try writer.truncate(atOffset: 1000)
+        try writer.close()
+        XCTAssertThrowsError(try document.write(to: file, ofType: MarkdownDocument.markdownTypeName)) {
+            XCTAssertTrue($0 is DocumentSaveError)
+        }
+        XCTAssertEqual(try Data(contentsOf: file).count, 1000)
+    }
+
+    /// A new version that cannot be read leaves the old text in the document, and a save has all of it.
+    func test_failedReloadOfALargeFile_keepsTheBytes() throws {
+        let (document, file, bytes) = try openDamagedLargeFile()
+        defer { document.close() }
+        try Data("small".utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        XCTAssertThrowsError(try document.read(from: file, ofType: MarkdownDocument.markdownTypeName))
+        XCTAssertTrue(try document.data(ofType: MarkdownDocument.markdownTypeName) == bytes)
+    }
+
+    private func openDamagedLargeFile() throws -> (MarkdownDocument, URL, Data) {
+        let line = Data("A line of a large file, long enough to need fewer of them.\n".utf8)
+        var bytes = Data(capacity: 52 << 20)
+        while bytes.count <= 51 << 20 { bytes.append(line) }
+        bytes[bytes.count / 2] = 0xFF
+        let file = folder.appendingPathComponent("large.md")
+        try bytes.write(to: file)
+        let document = try MarkdownDocument(contentsOf: file, ofType: MarkdownDocument.markdownTypeName)
+        XCTAssertTrue(document.isMemoryMappedMode)
+        return (document, file, bytes)
     }
 
     /// A save through a symbolic link changes the file behind the link, and the link stays a link.

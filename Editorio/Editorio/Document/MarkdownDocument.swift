@@ -515,7 +515,6 @@ class MarkdownDocument: NSDocument {
         // contents but skip markdown parsing + highlight pipelines that scale
         // poorly. The text view still renders via NSTextView.
         isLargeFileMode = fileSize > largeFileThreshold
-        memoryMappedFile = nil  // a reload may find a small file
 
         // **Bug 3 fix (2026-05-21):** Markdown documents above the
         // 10 MB ceiling are source-only — preview is hidden, no
@@ -585,6 +584,7 @@ class MarkdownDocument: NSDocument {
         // For files up to 50 MB, load entirely with encoding detection.
         // Use memory-mapped Data to avoid a redundant copy.
         let (content, encoding) = try FileEncodingDetector.decodeFile(at: url)
+        memoryMappedFile = nil  // a reload found a small file; one that fails keeps the mapped text
         fileEncoding = encoding
         lineEnding = EOLDetector.detect(in: content)
         
@@ -803,7 +803,7 @@ class MarkdownDocument: NSDocument {
     private func contentForDisk() throws -> Data {
         // A mapped file cannot be edited, and `markdownContent` is empty when it is not valid UTF-8:
         // only the bytes of the file itself are sure to be the whole file.
-        if let memoryMappedFile { return memoryMappedFile.data }
+        if let memoryMappedFile { return try memoryMappedFile.unchangedBytes() }
         syncContentFromSourceView()
 
         let content = markdownContent
@@ -842,7 +842,7 @@ class MarkdownDocument: NSDocument {
     /// document. Without this guard, sync would overwrite the
     /// canonical 65 MB `markdownContent` with the 6.5 MB window —
     /// causing the next save to **truncate** the file on disk.
-    /// The mmap path keeps `markdownContent` as the canonical source;
+    /// The mapped file is the canonical source (`contentForDisk()`);
     /// no sync is needed because the editor cannot have produced edits.
     private func syncContentFromSourceView() {
         // Mmap (read-only windowed) mode never produces edits — skip sync.
