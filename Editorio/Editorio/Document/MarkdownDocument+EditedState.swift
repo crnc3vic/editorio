@@ -46,4 +46,18 @@ extension MarkdownDocument {
     @objc func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
         if didSave { AutosaveManager.shared.recordSavedState(self) }
     }
+
+    /// Runs an edit as an undo step of its own that is closed here. AppKit counts a step when it
+    /// closes, by default at the next key or click: after the change count was cleared.
+    func asClosedUndoStep<Result>(_ edit: () -> Result) -> Result {
+        guard let undo = undoManager, undo.groupsByEvent, !undo.isUndoing, !undo.isRedoing else { return edit() }
+        if undo.groupingLevel == 1 { undo.endUndoGrouping() }
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        defer {
+            undo.endUndoGrouping()
+            undo.groupsByEvent = true
+        }
+        return edit()
+    }
 }

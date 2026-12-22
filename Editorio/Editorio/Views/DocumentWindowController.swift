@@ -82,7 +82,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         guard let window = window else { return }
         
         // Window appearance
-        window.titlebarAppearsTransparent = false
+        followThemeAppearance()
         window.titleVisibility = .visible
         window.isMovableByWindowBackground = false
 
@@ -199,6 +199,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
     
     @objc private func themeDidChange() {
+        followThemeAppearance()
         // Theme switch is the single most expensive UI event for big
         // documents — re-rendering EVERY open tab synchronously froze
         // the app for multi-second stretches. Fix (2026-05-21):
@@ -216,11 +217,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
             guard let self = self else { return }
             let active = self.workspace.activeDocument
             for document in self.workspace.documents {
-                if document === active {
-                    document.rerender()
-                } else {
-                    document.markRenderStale()
-                }
+                if document === active { document.rerender() } else { document.markRenderStale() }
             }
             // Explicitly push the active document's content to the UI.
             // Required because the active workspace document may not be

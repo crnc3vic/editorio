@@ -152,13 +152,7 @@ extension MarkdownDocument {
               let change = TextReplacement(from: markdownContent, to: text) else { return false }
         let clip = source.editableTextView()?.enclosingScrollView?.contentView
         let origin = clip?.bounds.origin
-        // A step of its own that is closed here: AppKit counts a step that closes later as a new change.
-        undoManager?.groupsByEvent = false
-        undoManager?.beginUndoGrouping()
-        let isReplaced = source.replaceAsUser(change.range, with: change.text)
-        undoManager?.endUndoGrouping()
-        undoManager?.groupsByEvent = true
-        guard isReplaced else { return false }
+        guard asClosedUndoStep({ source.replaceAsUser(change.range, with: change.text) }) else { return false }
         if let clip, let origin { clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin) }
         fileByteSize = stamp.size
         return (markdownContent as NSString).isEqual(to: text)

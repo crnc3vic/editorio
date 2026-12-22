@@ -56,7 +56,7 @@ extension ContentContainerViewController {
         let isTrial = sourceViewController?.activeDocument.map { GuideDocument.isGuide($0) && !$0.isDocumentEdited } ?? false
         guard let source = sourceViewController, let document = source.activeDocument,
               let change = TaskToggle.change(in: document.markdownContent, task: number, isChecked: isChecked),
-              source.replaceAsUser(change.range, with: change.text) else {
+              document.asClosedUndoStep({ source.replaceAsUser(change.range, with: change.text) }) else {
             NSSound.beep()
             return
         }

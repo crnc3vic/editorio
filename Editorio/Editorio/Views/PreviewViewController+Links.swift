@@ -126,6 +126,10 @@ extension PreviewViewController {
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Open")
+        // AppKit gives a Cancel button the Escape key only, and Return would open the link.
+        alert.buttons[0].keyEquivalent = "\r"
+        alert.buttons[1].keyEquivalent = ""
+        alert.window.initialFirstResponder = alert.buttons[0]
         if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(url) }
     }
 

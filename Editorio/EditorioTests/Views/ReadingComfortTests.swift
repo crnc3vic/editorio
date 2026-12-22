@@ -208,6 +208,7 @@ final class ReadingComfortTests: WindowTestCase {
         container.toggleTask(0, isChecked: false)
         XCTAssertTrue(guide.markdownContent.contains("- [x] Click"))
         XCTAssertFalse(guide.isDocumentEdited)
+        XCTAssertEqual(guide.undoManager?.groupingLevel, 0, "a step that closes later counts as a change")
         // Real writing is something to save.
         container.toggleSourceView()
         wait("the editor") { !self.container.isAnimatingViewSwitch }

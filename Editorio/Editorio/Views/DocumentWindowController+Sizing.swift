@@ -10,6 +10,11 @@
 import AppKit
 
 extension DocumentWindowController {
+    /// Title bar, sidebar, menus and sheets are light or dark with the theme, whatever the system uses.
+    func followThemeAppearance() {
+        window?.appearance = NSAppearance(named: ThemeManager.shared.currentTheme.backgroundColor.isDark ? .darkAqua : .aqua)
+    }
+
     /// Checks the current window frame against our minimum requirements and expands
     /// to the default size (centred on screen) if either dimension is too small.
     func enforceMinimumWindowSize() {
