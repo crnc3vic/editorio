@@ -724,8 +724,9 @@ final class EditorMinimapView: NSView {
 
     // MARK: - Mouse Interaction
 
-    /// Whether scrolling is possible (document fits in viewport = no scroll).
-    private var isScrollable: Bool { viewportFraction < 0.99 }
+    /// Whether scrolling is possible (document fits in viewport = no scroll). Not
+    /// before a mapped file's lines are known: a fraction would mean the loaded part.
+    var isScrollable: Bool { viewportFraction < 0.99 && (mappedFile == nil || mapped != nil) }
 
     /// Where within the slider the user initially clicked, measured from the
     /// slider's top edge in view coordinates. Preserved across the entire drag

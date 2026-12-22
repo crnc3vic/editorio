@@ -1873,6 +1873,7 @@ class SourceViewController: NSViewController {
         // if the doc is gone; explicit nil-out makes the transition
         // easier to read in tests.)
         activeDocument = document
+        minimapContentDebounceTimer?.invalidate()  // it would show the previous tab's text
 
         guard let document = document, let layoutManager = textView.layoutManager else {
             return
@@ -2427,6 +2428,7 @@ class SourceViewController: NSViewController {
         windowedMMapFile = mmapFile
         windowedLoadedRange = loadedRange
         windowedDocument = document
+        (mappedScrollTarget, isWindowSliding, windowRequest) = (nil, false, windowRequest &+ 1)  // ends a jump or a load of the previous tab
 
         // Set the initial window content. Use a fresh document identity
         // so the content is always loaded (don't short-circuit).
@@ -2457,7 +2459,7 @@ class SourceViewController: NSViewController {
     private(set) var windowedLoadedRange: Range<Int>?
     private(set) var windowedDocument: MarkdownDocument?
     private(set) var isWindowSliding = false
-    var mappedScrollTarget: Int?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0  // N5r (see windowDidLoad)
+    var mappedScrollTarget: Int?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0  // N5r (see windowDidLoad)
 
     /// Slide the resident window so `line` becomes visible, for find
     /// navigation (UX-01). Unlike `checkWindowSlide` this is not scroll-driven:
@@ -2476,10 +2478,13 @@ class SourceViewController: NSViewController {
     func loadWindow(around line: Int, keeping: Int? = nil, completion: @escaping () -> Void = {}) {
         guard let mmapFile = windowedMMapFile, let document = windowedDocument else { completion(); return }
         isWindowSliding = true
+        windowRequest &+= 1
+        let request = windowRequest
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let (newText, newRange) = mmapFile.extractWindow(centerLine: line)
             DispatchQueue.main.async {
                 guard let self = self else { completion(); return }
+                guard self.windowRequest == request else { return }  // another tab, or a newer jump
                 if let keeping { self.mappedScrollTarget = MinimapEditorAnchor.viewport(of: self)?.topFileLine ?? keeping }
                 self.windowedLoadedRange = newRange
                 // The EditorTextView content assignment must not reach the document
@@ -2505,8 +2510,10 @@ class SourceViewController: NSViewController {
         let windowSize = MemoryMappedTextFile.defaultWindowLines
         let overscan = MemoryMappedTextFile.overscanLines
 
-        // Estimate which line the user is viewing based on scroll fraction.
-        let viewingLine = loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
+        // The line at the top. The fraction is one of wrapped rows: with long lines on one side it is
+        // thousands of lines off, and the part loaded for it would not hold the reader's line.
+        let viewingLine = MinimapEditorAnchor.viewport(of: self)?.topFileLine
+            ?? loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
 
         // Check if we're near the bottom of the loaded window.
         let nearBottom = viewingLine > (loadedRange.upperBound - overscan)
@@ -2530,7 +2537,7 @@ class SourceViewController: NSViewController {
         windowedMMapFile = nil
         windowedLoadedRange = nil
         (windowedDocument, mappedScrollTarget) = (nil, nil)
-        isWindowSliding = false
+        (isWindowSliding, windowRequest) = (false, windowRequest &+ 1)
         largeFileEditor?.editorView.lineNumberRuler?.lineNumberBase = 0
     }
 

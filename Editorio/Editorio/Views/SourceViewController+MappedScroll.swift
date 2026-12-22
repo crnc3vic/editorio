@@ -17,7 +17,7 @@ extension SourceViewController {
         guard let window = windowedLoadedRange else { return nil }
         if let mappedScrollTarget { return mappedScrollTarget }
         guard let offset, let local = largeFileEditor?.lineColumn(forOffset: offset) else { return nil }
-        return window.lowerBound + local.line - 1
+        return min(window.lowerBound + local.line, window.upperBound) - 1  // the text can end with an empty line
     }
 
     /// Puts a 0-based file line at the top of the view. During a drag the calls
@@ -25,6 +25,7 @@ extension SourceViewController {
     func scrollMappedFile(toLine line: Int) {
         guard let mmap = windowedMMapFile else { return }
         mappedScrollTarget = max(0, min(line, mmap.lineCount - 1))
+        mappedDrags &+= 1
         continueMappedScroll()
     }
 
@@ -38,7 +39,12 @@ extension SourceViewController {
             && (window.lowerBound == 0 || target - window.lowerBound >= margin)
             && (window.upperBound >= mmap.lineCount || window.upperBound - target > margin)
         guard isLoaded else { return loadWindow(around: target) }
-        guard let offset = editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) else { return }
+        guard let index = editor.contentLineIndex else { return }  // comes back here once it is built
+        guard let offset = index.startOffset(forLine: target - window.lowerBound) else {
+            // The text has no such line (it could not be decoded): a target that stays set stops every later scroll.
+            mappedScrollTarget = nil
+            return editor.republishScrollPosition()
+        }
         placeMappedLine(target, offset: offset, isLast: target == mmap.lineCount - 1, triesLeft: 40)
     }
 
@@ -57,8 +63,9 @@ extension SourceViewController {
         } else {
             SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: offset)
         }
+        let drags = mappedDrags
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self, self.mappedScrollTarget == line else { return }
+            guard let self, self.mappedScrollTarget == line, self.mappedDrags == drags else { return }
             self.mappedScrollTarget = nil
             self.largeFileEditor?.republishScrollPosition()
         }
