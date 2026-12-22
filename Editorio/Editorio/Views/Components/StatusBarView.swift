@@ -42,6 +42,8 @@ class StatusBarView: NSView {
     private var eolLabel: NSTextField?
     private var encodingLabel: NSTextField?
     private var documentTypeLabel: NSTextField?
+    private var wordCountLabel: NSTextField?
+    private(set) lazy var wordCounter = WordCounter(self)
     private var zoomOutButton: NSButton!
     private var zoomPercentLabel: NSTextField!
     private var zoomInButton: NSButton!
@@ -262,6 +264,7 @@ class StatusBarView: NSView {
     /// Updates (or creates / removes) the selection segment.
     /// Pass `chars == 0` to remove the segment cleanly.
     func updateSelection(chars: Int, lines: Int) {
+        wordCounter.selectionDidChange()
         if chars <= 0 {
             removeSegment(label: selectionLabel)
             selectionLabel = nil
@@ -305,11 +308,17 @@ class StatusBarView: NSView {
     /// Updates the document type / language segment (right-most segment in
     /// the left stack, immediately before the right-side zoom controls).
     func updateDocumentType(_ typeName: String) {
+        wordCounter.textDidChange()
         updateOptionalSegment(&documentTypeLabel,
                               text: typeName,
                               insertAfter: encodingLabel ?? eolLabel ?? indentLabel ?? sizeRestrictionLabel ?? selectionLabel ?? lineLabel)
     }
     
+    /// The length of a Markdown text, after its type.
+    func updateWordCount(_ text: String, tooltip: String) {
+        updateOptionalSegment(&wordCountLabel, text: text, insertAfter: documentTypeLabel ?? lineLabel, tooltip: tooltip)
+    }
+
     /// Updates the zoom percentage display.
     func updateZoomLevel(_ level: CGFloat) {
         let percentage = Int(round(level * 100))
@@ -492,7 +501,7 @@ class StatusBarView: NSView {
         
         let allLabels: [NSTextField?] = [
             lineLabel, sizeRestrictionLabel, selectionLabel, indentLabel, eolLabel,
-            encodingLabel, documentTypeLabel, pluginLabel, zoomPercentLabel
+            encodingLabel, documentTypeLabel, wordCountLabel, pluginLabel, zoomPercentLabel
         ]
         for label in allLabels {
             label?.textColor = labelColor

@@ -54,6 +54,8 @@ final class FormatMenuController: NSObject, NSMenuItemValidation {
             item.tag = entry.command.rawValue
             if entry.command == .bold { bold = item }
         }
+        menu.addItem(.separator())
+        menu.addTargetedItem("Copy as HTML", #selector(copyAsHTML), "", target: self)
         let holder = NSMenuItem(title: "Format", action: nil, keyEquivalent: "")
         holder.submenu = menu
         mainMenu.addItem(holder)
@@ -68,6 +70,8 @@ final class FormatMenuController: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         isMarkdown && controller?.activeMarkdownDocument?.isMemoryMappedMode == false
     }
+
+    @objc private func copyAsHTML() { controller?.contentContainer?.copyAsHTML() }
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let command = FormatCommand(rawValue: sender.tag), let container = controller?.contentContainer else { return }

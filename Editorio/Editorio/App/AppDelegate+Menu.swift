@@ -154,6 +154,7 @@ extension AppDelegate {
         let exportPDFItem = fileMenu.addTargetedItem("Export as PDF…", #selector(handleExportPDFMenuClick(_:)),
                                                      "e", target: self)
         exportPDFItem.keyEquivalentModifierMask = [.command, .shift]
+        HTMLExport.shared.install(in: fileMenu)
         let printItem = fileMenu.addTargetedItem("Print…", #selector(handlePrintMenuClick(_:)), "p", target: self)
         printItem.keyEquivalentModifierMask = [.command, .option]
         
@@ -360,6 +361,8 @@ extension AppDelegate {
         helpMenuItem.submenu = helpMenu
         NSApp.helpMenu = helpMenu
         
+        GuideDocument.installMenu(in: helpMenu)
+
         // Retained alongside the canonical application-menu entry added by the
         // D-F fix — same action, so one window and one code path.
         helpMenu.addTargetedItem("About Editorio", #selector(showAboutWindow), "", target: self)
@@ -413,6 +416,7 @@ extension AppDelegate {
         minimapItem.keyEquivalentModifierMask = [.command, .shift]
         minimapItem.target = nil
         menu.addItem(minimapItem)
+        ReadingWidthMenu.shared.install(in: menu)
         
         // Show All Tabs (native macOS tab overview)
         let showAllTabsItem = NSMenuItem(

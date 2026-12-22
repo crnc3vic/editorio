@@ -21,6 +21,21 @@ enum GuideDocument: String {
         }
     }
 
+    /// `editorio:plugins`, the way the guides link to each other.
+    init?(link: String) {
+        switch link {
+        case "editorio:welcome": self = .welcome
+        case "editorio:plugins": self = .plugins
+        case "editorio:shortcuts": self = .shortcuts
+        default: return nil
+        }
+    }
+
+    /// True for a guide that was not saved as a file.
+    static func isGuide(_ document: NSDocument) -> Bool {
+        document.fileURL == nil && [welcome, plugins, shortcuts].contains { $0.title == document.displayName }
+    }
+
     var text: String? {
         Bundle.main.url(forResource: rawValue, withExtension: "md", subdirectory: "Guides")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
@@ -58,5 +73,27 @@ enum GuideDocument: String {
         } catch {
             NSApp.presentError(error)
         }
+    }
+
+    // MARK: First launch and Help
+
+    private static let seenKey = "EditorioWelcomeShown"
+
+    /// The first launch without a file shows the welcome page instead of an empty document. True when it does.
+    static func welcomeOnce(_ defaults: UserDefaults = .standard, open: @escaping () -> Void = { open(.welcome) }) -> Bool {
+        guard !defaults.bool(forKey: seenKey) else { return false }
+        defaults.set(true, forKey: seenKey)
+        DispatchQueue.main.async(execute: open)
+        return true
+    }
+
+    static func installMenu(in menu: NSMenu) {
+        for guide in [welcome, shortcuts, plugins] { menu.addItem(ActionMenuItem(guide.title) { open(guide) }) }
+        menu.addItem(.separator())
+        for (title, address) in [("Editorio Website", "https://editorio.crncevic.org"),
+                                 ("Report a Problem or an Idea…", "https://github.com/crnc3vic/editorio/issues")] {
+            menu.addItem(ActionMenuItem(title) { if let url = URL(string: address) { NSWorkspace.shared.open(url) } })
+        }
+        menu.addItem(.separator())
     }
 }

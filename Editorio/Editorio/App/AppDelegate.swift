@@ -243,7 +243,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // unless the opt-in setting reopens the last session instead (ticket
         // 437). AppKit asks this only for a launch or reopen WITHOUT files, so a
         // Finder open never restores anything (D-076).
-        return !LaunchSessionRestore.shared.claimBareLaunch()
+        return !LaunchSessionRestore.shared.claimBareLaunch() && !GuideDocument.welcomeOnce()
     }
     
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

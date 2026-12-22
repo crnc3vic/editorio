@@ -16,6 +16,8 @@ protocol PreviewInteraction: AnyObject {
     /// True when the key was used.
     func previewTyped(_ event: NSEvent) -> Bool
     func previewMenu(for event: NSEvent, in view: NSTextView) -> NSMenu
+    /// Copies the selection with its formatting. False when that is not possible.
+    func previewCopy(from view: NSTextView) -> Bool
 }
 
 extension NSTextView {
@@ -76,6 +78,14 @@ extension PreviewViewController: NSTextViewDelegate, PreviewInteraction {
         }
     }
 
+    func previewCopy(from view: NSTextView) -> Bool {
+        let range = view.selectedRange()
+        // Not the text on screen: that one is as large as the zoom makes it.
+        guard let text = unzoomedContent, range.length > 0, NSMaxRange(range) <= text.length else { return false }
+        RichCopy.write(text.attributedSubstring(from: range), to: .general)
+        return true
+    }
+
     // MARK: Typing
 
     func previewTyped(_ event: NSEvent) -> Bool {
@@ -121,6 +131,7 @@ extension PreviewViewController: NSTextViewDelegate, PreviewInteraction {
         let copy = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "")
         copy.target = view
         menu.addItem(copy)
+        add("Copy as HTML") { [weak self] in self?.container?.copyAsHTML() }
         let all = NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "")
         all.target = view
         menu.addItem(all)

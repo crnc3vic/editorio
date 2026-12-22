@@ -59,6 +59,8 @@ struct EditorioSettings: Codable, Equatable {
 
     // MARK: - UI
     var minimapVisible: Bool?
+    /// Keeps the preview's text in a column. Default `true`.
+    var readableLineWidth: Bool?
     var sidebarVisible: Bool?
     var sidebarWidth: Double?
     var statusBarVisible: Bool?

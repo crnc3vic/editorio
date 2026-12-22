@@ -587,10 +587,8 @@ class PlainTextPasteTextView: NSTextView {
             super.copy(sender)
             return
         }
-        let plainText = (textStorage.string as NSString).substring(with: selectedRange)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(plainText, forType: .string)
+        if previewInteraction?.previewCopy(from: self) == true { return }
+        NSPasteboard.general.setPlainText((textStorage.string as NSString).substring(with: selectedRange))
     }
 
     // Prevent the macOS Services infrastructure from triggering expensive

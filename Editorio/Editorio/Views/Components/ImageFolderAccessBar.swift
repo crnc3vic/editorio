@@ -23,6 +23,7 @@ final class ImageFolderAccessBar: NSView {
     private static var dismissedFolders = Set<String>()
 
     private var folder: String?
+    static let height: CGFloat = 32
 
     /// Pins a hidden bar to the top of `container` (the preview's root view).
     @discardableResult
@@ -35,7 +36,7 @@ final class ImageFolderAccessBar: NSView {
             bar.topAnchor.constraint(equalTo: container.topAnchor),
             bar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 32)
+            bar.heightAnchor.constraint(equalToConstant: height)
         ])
         return bar
     }
@@ -115,6 +116,7 @@ final class ImageFolderAccessBar: NSView {
                 a is ImageFolderAccessBar ? .orderedDescending : (b is ImageFolderAccessBar ? .orderedAscending : .orderedSame)
             }, context: nil)
         }
+        (superview?.nextResponder as? PreviewViewController)?.updateMargins()
     }
 
     @objc private func dismiss() {

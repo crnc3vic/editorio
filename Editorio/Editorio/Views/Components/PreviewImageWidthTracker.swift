@@ -16,8 +16,6 @@
 import Cocoa
 
 final class PreviewImageWidthTracker: NSView {
-    /// Text column inset: `textContainerInset.width` (16) + `lineFragmentPadding` (5), each side.
-    private static let horizontalInset: CGFloat = 2 * (16 + 5)
     private static let debounce: TimeInterval = 0.3
     /// Last reported pixel width per live tracker (main thread only).
     private static var widths: [ObjectIdentifier: Int] = [:]
@@ -65,7 +63,13 @@ final class PreviewImageWidthTracker: NSView {
         schedule()
     }
 
-    private func schedule() {
+    /// The width of the text: the images are not wider.
+    private var textWidth: CGFloat {
+        let fontSize = (superview?.nextResponder as? PreviewViewController)?.shownFontSize ?? PreferencesManager.shared.fontSize
+        return ReadingWidth.textWidth(for: bounds.width, fontSize: fontSize)
+    }
+
+    func schedule() {
         // The first width is reported at once: images wait for it before decoding.
         if InlineImageDecoder.targetPixelWidth == nil { report(); if InlineImageDecoder.targetPixelWidth != nil { return } }
         pending?.cancel()
@@ -75,8 +79,8 @@ final class PreviewImageWidthTracker: NSView {
     }
 
     private func report() {
-        guard let window, !inLiveResize, bounds.width > Self.horizontalInset else { return }
-        let pixels = Int(((bounds.width - Self.horizontalInset) * window.backingScaleFactor).rounded(.up))
+        guard let window, !inLiveResize, textWidth > 0 else { return }
+        let pixels = Int((textWidth * window.backingScaleFactor).rounded(.up))
         Self.widths[ObjectIdentifier(self)] = pixels
         let widest = Self.widths.values.max() ?? pixels
         // Wider: re-decode now (sharpness). Narrower: only past 23 % (memory), so small drags don't churn.

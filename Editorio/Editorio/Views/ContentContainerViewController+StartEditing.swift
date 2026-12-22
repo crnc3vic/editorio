@@ -53,11 +53,14 @@ extension ContentContainerViewController {
 
     /// Ticks or clears a task from the preview.
     func toggleTask(_ number: Int, isChecked: Bool) {
+        let isTrial = sourceViewController?.activeDocument.map { GuideDocument.isGuide($0) && !$0.isDocumentEdited } ?? false
         guard let source = sourceViewController, let document = source.activeDocument,
               let change = TaskToggle.change(in: document.markdownContent, task: number, isChecked: isChecked),
               source.replaceAsUser(change.range, with: change.text) else {
             NSSound.beep()
             return
         }
+        // A box ticked on the welcome page is no work to save.
+        if isTrial { document.updateChangeCount(.changeCleared) }
     }
 }

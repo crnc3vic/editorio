@@ -211,10 +211,10 @@ class MarkdownRenderer {
             return cached.attributedString
         }
         
-        // Create result string (capacity estimation removed - NSMutableString doesn't support reserveCapacity)
         var result = NSMutableAttributedString()
-        
-        renderNode(PreviewTree.prepared(ast), to: result, context: RenderContext(softBreakAsLineBreak: softBreakAsLineBreak), depth: 0)
+        DeepStack.run(for: ast) { [result] in
+            renderNode(PreviewTree.prepared(ast), to: result, context: RenderContext(softBreakAsLineBreak: softBreakAsLineBreak), depth: 0)
+        }
 
         // `:shortcode:` → emoji glyphs (files from earlier versions; UX-12).
         EmojiShortcodeMap.replaceShortcodesPreservingAttributes(in: result)
@@ -265,7 +265,7 @@ class MarkdownRenderer {
     // MARK: - Rendering
     
     /// Maximum recursion depth to prevent stack overflow from malicious input.
-    private static let maxRenderDepth = 100
+    private static let maxRenderDepth = 200
     
     private static func renderNode(_ node: MarkdownAST, to result: NSMutableAttributedString, context: RenderContext, depth: Int = 0) {
         // Guard against excessive nesting (stack overflow protection)
@@ -349,42 +349,28 @@ class MarkdownRenderer {
                 renderNode(child, to: result, context: childContext, depth: depth + 1)
             }
             
-        case .listItem:
-            let baseIndent: CGFloat = 24
-            let indentLevel = CGFloat(max(context.listDepth, 1))
-            let currentIndent = baseIndent * indentLevel
-            
-            let bullet: String
-            if context.isOrdered {
-                let number = context.listStart + context.listItemIndex
-                bullet = "\(number). "
+        case .listItem, .taskListItem:
+            let sign: String
+            if node.type == .taskListItem {
+                sign = node.content.isChecked == true ? "☑  " : "☐  "
+            } else if context.isOrdered {
+                sign = "\(context.listStart + context.listItemIndex). "
             } else {
-                bullet = "•  "
+                sign = ListIndent.bullet(depth: context.listDepth)
             }
-            
-            let listStyle = NSMutableParagraphStyle()
-            listStyle.lineSpacing = (lineSpacing - 1.0) * baseFontSize
-            listStyle.firstLineHeadIndent = currentIndent - 16  // Bullet hangs left of text
-            listStyle.headIndent = currentIndent  // Wrapped lines align with text after bullet
-            
-            result.append(NSAttributedString(string: "\n", attributes: [
-                .font: cachedFont(size: baseFontSize)
-            ]))
-            
+            result.append(NSAttributedString(string: "\n", attributes: [.font: cachedFont(size: baseFontSize)]))
+
             let startIndex = result.length
-            result.append(NSAttributedString(string: bullet, attributes: [
-                .font: cachedFont(size: baseFontSize),
-                .foregroundColor: theme.textColor.withAlphaComponent(0.6)
-            ]))
-            
+            var signAttributes: [NSAttributedString.Key: Any] = [
+                .font: cachedFont(size: baseFontSize), .foregroundColor: theme.textColor.withAlphaComponent(0.6)
+            ]
+            signAttributes[.editorioTask] = node.content.taskNumber.map { NSNumber(value: $0) }
+            result.append(NSAttributedString(string: sign, attributes: signAttributes))
+
             context.isFirstParagraph = true
             renderChildren(node.children, to: result, context: context, depth: depth)
-            
-            if result.length > startIndex {
-                result.addAttribute(.paragraphStyle, value: listStyle,
-                                  range: NSRange(location: startIndex, length: result.length - startIndex))
-            }
-            
+            ListIndent(depth: context.listDepth, lineSpacing: (lineSpacing - 1.0) * baseFontSize).apply(to: result, from: startIndex)
+
         case .codeBlock:
             if !context.isFirstParagraph {
                 result.append(NSAttributedString(string: "\n\n"))
@@ -525,38 +511,6 @@ class MarkdownRenderer {
         case .htmlBlock, .htmlInline:
             break  // `PreviewTree` has turned what can be shown into other nodes
             
-        case .taskListItem:
-            let baseIndent: CGFloat = 24
-            let indentLevel = CGFloat(max(context.listDepth, 1))
-            let currentIndent = baseIndent * indentLevel
-            
-            let isChecked = node.content.isChecked ?? false
-            let checkbox = isChecked ? "☑  " : "☐  "
-            let number = node.content.taskNumber.map { NSNumber(value: $0) }
-            
-            let taskListStyle = NSMutableParagraphStyle()
-            taskListStyle.lineSpacing = (lineSpacing - 1.0) * baseFontSize
-            taskListStyle.firstLineHeadIndent = currentIndent - 16
-            taskListStyle.headIndent = currentIndent
-            
-            result.append(NSAttributedString(string: "\n", attributes: [
-                .font: cachedFont(size: baseFontSize)
-            ]))
-            
-            let startIndex = result.length
-            result.append(NSAttributedString(string: checkbox, attributes: [
-                .font: cachedFont(size: baseFontSize),
-                .foregroundColor: theme.textColor.withAlphaComponent(0.6)
-            ].merging(number.map { [.editorioTask: $0] } ?? [:]) { $1 }))
-            
-            context.isFirstParagraph = true
-            renderChildren(node.children, to: result, context: context, depth: depth)
-            
-            if result.length > startIndex {
-                result.addAttribute(.paragraphStyle, value: taskListStyle,
-                                  range: NSRange(location: startIndex, length: result.length - startIndex))
-            }
-            
         case .unknown:
             renderChildren(node.children, to: result, context: context, depth: depth)
         }
@@ -611,9 +565,7 @@ class MarkdownRenderer {
                              textColor: theme.textColor,
                              headerColor: theme.headingColor,
                              headerFont: cachedFont(size: baseFontSize, bold: true),
-                             // Same subdued hairline the box-drawing glyphs
-                             // used, so the grid's visual weight is unchanged.
-                             borderColor: theme.textColor.withAlphaComponent(0.75),
+                             borderColor: theme.textColor.withAlphaComponent(0.25),
                              lineSpacing: (lineSpacing - 1.0) * baseFontSize)
     }
 

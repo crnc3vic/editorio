@@ -87,10 +87,8 @@ class PlainTextCopyTextView: TopKeepingTextView {
             return
         }
 
-        let plainText = (textStorage.string as NSString).substring(with: selectedRange)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(plainText, forType: .string)
+        if previewInteraction?.previewCopy(from: self) == true { return }
+        NSPasteboard.general.setPlainText((textStorage.string as NSString).substring(with: selectedRange))
     }
     
     // Prevent the macOS Services infrastructure from triggering expensive
@@ -204,7 +202,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     private var displayedContentHash: Int = 0
     
     /// Cached unzoomed content for efficient zoom changes.
-    private var unzoomedContent: NSAttributedString?
+    private(set) var unzoomedContent: NSAttributedString?
     
     /// Throttle timer for scroll notifications.
     private var scrollThrottleTimer: Timer?
@@ -270,6 +268,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     
     override func viewDidLayout() {
         super.viewDidLayout()
+        updateMargins()
         
         // When the view hierarchy completes layout, re-push minimap content
         // if the container width changed. This replaces the removed
@@ -383,8 +382,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         textView.isAutomaticLinkDetectionEnabled = false
         textView.linkTextAttributes = [:]  // Prevent any link styling computation
         
-        // Text container insets (minimal padding for readability)
-        textView.textContainerInset = NSSize(width: 16, height: 20)
+        textView.textContainerInset = NSSize(width: ReadingWidth.margin, height: ReadingWidth.topMargin)
         
         // Make text view resize with scroll view
         textView.minSize = NSSize(width: 0, height: 0)
@@ -497,9 +495,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         let contentHash = attributedString.string.hashValue
         let recolour = PreviewRecolour.take(attributedString)  // same text in a new theme
         guard recolour || redisplaysImages(attributedString) || contentHash != displayedContentHash else {
-            // Even if content hasn't changed, ensure padding is correct
-            // (can be lost during view switching)
-            textView.textContainerInset = NSSize(width: 16, height: 20)
+            updateMargins()
             return
         }
         displayedContentHash = contentHash
@@ -535,8 +531,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         textView.textStorage?.endEditing()
         settleImageLayout(in: zoomedContent)
         
-        // Re-apply text container inset after content replacement.
-        textView.textContainerInset = NSSize(width: 16, height: 20)
+        updateMargins()
         
         // Push content to minimap with current dimensions.
         DispatchQueue.main.async { [weak self] in
@@ -679,6 +674,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         guard clampedZoom != zoomLevel else { return }
         
         zoomLevel = clampedZoom
+        updateMargins()
         
         // Re-apply zoom to cached unzoomed content
         if let unzoomed = unzoomedContent, let large = largePreviewTextView {
@@ -720,8 +716,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     func prepareForDisplay() {
         // Reset content hash to force refresh when view becomes visible again
         displayedContentHash = 0
-        // Re-apply text container inset in case it was lost
-        textView.textContainerInset = NSSize(width: 16, height: 20)
+        updateMargins()
     }
     
     // MARK: - Theme

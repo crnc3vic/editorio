@@ -100,6 +100,7 @@ extension PreviewViewController {
 
     func openLink(_ target: String, text: String) {
         PerfLogger.action("link_click", ["url": target])
+        if let guide = GuideDocument(link: target) { return GuideDocument.open(guide) }
         switch PreviewLink(target: target, text: text, document: windowController?.activeMarkdownDocument?.fileURL) {
         case .web(let url, let isDisguised): openWebPage(url, asking: isDisguised, text: text)
         case .heading(let anchor):

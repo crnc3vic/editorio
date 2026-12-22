@@ -21,6 +21,8 @@
 // `NodeKind` enum below for the canonical mapping. Unknown / future tags
 // must round-trip as `0xFF` so the Swift side can tolerate them.
 
+mod depth;
+
 use std::io::Write;
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag};
@@ -234,6 +236,7 @@ pub fn build_tree(source: &str) -> Node {
                     continue;
                 }
                 if let Some(mut node) = stack.pop() {
+                    let ancestors = stack.len();
                     // cmark-gfm always emits code-block / html-block
                     // literals with a trailing newline. pulldown-cmark
                     // sometimes drops that final `\n` (notably for
@@ -249,7 +252,7 @@ pub fn build_tree(source: &str) -> Node {
                         }
                     }
                     if let Some(parent) = stack.last_mut() {
-                        parent.children.push(node);
+                        depth::attach(node, parent, ancestors);
                     }
                 }
             }

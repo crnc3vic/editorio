@@ -186,9 +186,7 @@ class MarkdownParser {
         defer { cmark_node_free(document) }
         
         // Convert to our AST representation
-        guard let ast = convertToAST(document) else {
-            return nil
-        }
+        let ast = convertNode(document, depth: 1)
         
         // Cache the result
         let cachedAST = CachedAST(ast: ast, contentHash: contentHash)
@@ -254,66 +252,13 @@ class MarkdownParser {
         }
     }
     
-    private static func convertToAST(_ node: UnsafeMutablePointer<cmark_node>) -> MarkdownAST? {
-        var children: [MarkdownAST] = []
-        
-        // Pre-count children for array capacity hint
-        var childCount = 0
-        var countChild = cmark_node_first_child(node)
-        while countChild != nil {
-            childCount += 1
-            countChild = cmark_node_next(countChild)
-        }
-        children.reserveCapacity(childCount)
-        
-        // Iterate through children
-        var child = cmark_node_first_child(node)
-        while let currentChild = child {
-            if let childAST = convertNode(currentChild) {
-                children.append(childAST)
-            }
-            child = cmark_node_next(currentChild)
-        }
-        
-        let nodeType = cmark_node_get_type(node)
-        let astType = mapNodeType(nodeType, node: node)
-        let content = getNodeContent(node)
-        
-        return MarkdownAST(type: astType, content: content, children: children)
+    /// - Parameter depth: levels from the document, which is 1.
+    private static func convertNode(_ node: UnsafeMutablePointer<cmark_node>, depth: Int) -> MarkdownAST {
+        MarkdownAST(type: mapNodeType(cmark_node_get_type(node), node: node), content: getNodeContent(node),
+                    children: nestedChildren(of: node, depth: depth).map { convertNode($0, depth: depth + 1) })
     }
-    
-    private static func convertNode(_ node: UnsafeMutablePointer<cmark_node>) -> MarkdownAST? {
-        let nodeType = cmark_node_get_type(node)
-        let astType = mapNodeType(nodeType, node: node)
-        let content = getNodeContent(node)
-        
-        var children: [MarkdownAST] = []
-        
-        // Pre-count children for array capacity hint
-        var childCount = 0
-        var countChild = cmark_node_first_child(node)
-        while countChild != nil {
-            childCount += 1
-            countChild = cmark_node_next(countChild)
-        }
-        
-        if childCount > 0 {
-            children.reserveCapacity(childCount)
-            
-            // Recursively convert children
-            var child = cmark_node_first_child(node)
-            while let currentChild = child {
-                if let childAST = convertNode(currentChild) {
-                    children.append(childAST)
-                }
-                child = cmark_node_next(currentChild)
-            }
-        }
-        
-        return MarkdownAST(type: astType, content: content, children: children)
-    }
-    
-    private static func mapNodeType(_ cmarkType: cmark_node_type, node: UnsafeMutablePointer<cmark_node>) -> MarkdownNodeType {
+
+    static func mapNodeType(_ cmarkType: cmark_node_type, node: UnsafeMutablePointer<cmark_node>) -> MarkdownNodeType {
         switch cmarkType {
         case CMARK_NODE_DOCUMENT:
             return .document

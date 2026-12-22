@@ -226,9 +226,9 @@ final class PreviewInteractionTests: WindowTestCase {
                                            windowNumber: controller.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
             return preview.menu(for: event)!.items.filter { !$0.isSeparatorItem }.map(\.title)
         }
-        XCTAssertEqual(titles("link"), ["Open Link", "Copy Link", "Copy", "Select All", "Edit Here"])
-        XCTAssertEqual(titles("code"), ["Copy Code Block", "Copy", "Select All", "Edit Here"])
-        XCTAssertEqual(titles("A "), ["Copy", "Select All", "Edit Here"])
+        XCTAssertEqual(titles("link"), ["Open Link", "Copy Link", "Copy", "Copy as HTML", "Select All", "Edit Here"])
+        XCTAssertEqual(titles("code"), ["Copy Code Block", "Copy", "Copy as HTML", "Select All", "Edit Here"])
+        XCTAssertEqual(titles("A "), ["Copy", "Copy as HTML", "Select All", "Edit Here"])
     }
 }
 
