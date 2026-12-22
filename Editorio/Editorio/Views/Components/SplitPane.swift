@@ -283,12 +283,6 @@ enum SplitPaneVisibility {
 /// the container is at its structural cap (CONTRIBUTING.md, "File size limits").
 enum SplitMinimapWiring {
 
-    /// Shown instead of a rendered minimap for memory-mapped documents:
-    /// above 50 MB the full text is never materialised, so there is
-    /// nothing to draw a miniature of.
-    static let memoryMappedPlaceholder =
-        "(Memory-mapped file — minimap unavailable for files > 50 MB)"
-
     /// Width the split source-pane minimap strip should occupy for a given
     /// visibility state — `minimapWidth` when shown, zero when hidden.
     ///
@@ -326,10 +320,10 @@ enum SplitMinimapWiring {
             background: ThemeManager.shared.currentTheme.backgroundColor,
             textColor: ThemeManager.shared.currentTheme.textColor
         )
-        if let doc = source?.activeDocument {
-            minimap.setContent(doc.isMemoryMappedMode ? memoryMappedPlaceholder : doc.markdownContent)
+        if let file = source?.activeDocument?.memoryMappedFile {
+            minimap.setContent(of: file)
         } else {
-            minimap.setContent(fallbackContent)
+            minimap.setContent(source?.activeDocument?.markdownContent ?? fallbackContent)
         }
         // Drag the source-pane minimap → scroll source (NSTextView path;
         // EditorTextView large-file path uses `editor.scrollToFraction`).

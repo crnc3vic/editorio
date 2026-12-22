@@ -110,6 +110,10 @@ final class EditorMinimapView: NSView {
     /// the document text.
     private var contentText: String = ""
 
+    /// The file over 50 MB this strip shows, and its lines once they are read.
+    private var mappedFile: MemoryMappedTextFile?
+    private var mapped: MappedMinimapContent?
+
     /// Scroll fraction (0.0 = top, 1.0 = bottom).
     private var scrollFraction: CGFloat = 0
 
@@ -156,20 +160,7 @@ final class EditorMinimapView: NSView {
     /// for tests to verify the LOD selection without pixel-diffing.
     private(set) var lastRenderMode: RenderMode = .granular
 
-    /// Marks emitted by the most recent structural render. Tests use
-    /// this to verify that headings and section breaks were captured;
-    /// production drawing code does not read it.
-    struct StructuralMark: Equatable {
-        enum Kind: Equatable {
-            case heading(level: Int)
-            case section
-        }
-        let kind: Kind
-        /// Line index (0-based) the mark was placed at.
-        let line: Int
-        /// y-position in minimap coordinates where the mark was drawn.
-        let y: CGFloat
-    }
+    /// Marks of the most recent structural render, for tests.
     private(set) var lastStructuralMarks: [StructuralMark] = []
 
     /// Most recent fractions pushed via `updateViewport(...)`. Exposed
@@ -186,6 +177,8 @@ final class EditorMinimapView: NSView {
     var editorViewport: (() -> MinimapEditorAnchor.Viewport?)?
     /// Scrolls the source editor to a UTF-16 offset: drag by line, not by estimated fraction.
     var onScrollToOffset: ((Int) -> Void)?
+    /// Scrolls the source editor to a line of a memory-mapped file, loaded or not.
+    var onScrollToFileLine: ((Int) -> Void)?
     /// True while the fractions come from the editor's real lines.
     private var followsLines = false
     private var realignPending = false
@@ -286,7 +279,8 @@ final class EditorMinimapView: NSView {
     func setContent(_ text: String) {
         // UTF-16 length first (O(1) for a bridged NSString; UTF-8 bytes ≥ UTF-16 units): a pathological
         // document is never transcoded or hashed.
-        guard text.utf16.count <= Self.pathologicalSizeThreshold else { return clearPathologicalContent() }
+        guard text.utf16.count <= Self.pathologicalSizeThreshold else { return clearContent() }
+        (mappedFile, mapped) = (nil, nil)
         var native = text
         native.makeContiguousUTF8()  // a bridged NSString: one transcode, then fast hashing and scanning
         let hash = native.hashValue
@@ -297,7 +291,7 @@ final class EditorMinimapView: NSView {
             updateSlider()
             return
         }
-        guard native.utf8.count <= Self.pathologicalSizeThreshold else { return clearPathologicalContent() }
+        guard native.utf8.count <= Self.pathologicalSizeThreshold else { return clearContent() }
         contentHash = hash
         contentText = native
         let scan = MinimapContentScan.scan(native)
@@ -311,9 +305,30 @@ final class EditorMinimapView: NSView {
         updateSlider()
     }
 
-    /// Content this large cannot be meaningfully visualised in a 100 pt strip:
-    /// render an empty pane (slider only) and forget the previous document.
-    private func clearPathologicalContent() {
+    /// Shows a memory-mapped file: only the lines the strip shows are read from it.
+    func setContent(of file: MemoryMappedTextFile) {
+        guard mappedFile !== file else { return updateSlider() }
+        clearContent()
+        mappedFile = file
+        MappedMinimapContent.load(file) { [weak self] content in
+            guard let self, self.mappedFile === file else { return }
+            self.mapped = content
+            self.contentHash = ObjectIdentifier(file).hashValue
+            self.totalLineCount = content.lineCount
+            self.lastRenderMode = .granular
+            // The fractions so far describe the loaded part of the file, not the file.
+            if self.alignToEditorLines() == false {
+                (self.scrollFraction, self.viewportFraction) = (0, 0)
+                self.scheduleRealign()
+            }
+            self.renderContent()
+            self.updateSlider()
+        }
+    }
+
+    /// An empty pane (slider only): the previous document is forgotten.
+    private func clearContent() {
+        (mappedFile, mapped, renderedBand, lastRenderedKey) = (nil, nil, 0..<0, nil)
         contentHash = 0
         contentText = ""
         lineLengths = []
@@ -333,7 +348,7 @@ final class EditorMinimapView: NSView {
         let aligned = alignToEditorLines()
         if aligned == false { scheduleRealign() }
         // No exact top this tick: keep the last line-exact fractions, never the estimate.
-        if aligned == nil || (aligned == false && !followsLines) {
+        if aligned == nil || (aligned == false && !followsLines && mapped == nil) {
             self.scrollFraction = scrollFraction
             self.viewportFraction = viewportFraction
             followsLines = false
@@ -439,11 +454,11 @@ final class EditorMinimapView: NSView {
     /// vanishingly unlikely.
     private func selectMode() -> RenderMode {
         guard totalLineCount > 0 else { return lastRenderMode }
-        return totalLineCount > maxLinesForCharCellRender ? .structural : .granular
+        return mapped == nil && totalLineCount > maxLinesForCharCellRender ? .structural : .granular
     }
 
     private func renderContent() {
-        guard bounds.width > 0, bounds.height > 0, !lineLengths.isEmpty else { return }
+        guard bounds.width > 0, bounds.height > 0, totalLineCount > 0 else { return }
 
         let mode = selectMode()
         lastRenderMode = mode
@@ -495,7 +510,8 @@ final class EditorMinimapView: NSView {
             maxColumns: min(maxCellsPerLine, Int(max(2, bounds.width - 2 * leftMargin) / cellWidth)),
             scale: 2)
         let starts = lineByteStarts
-        let image = contentText.utf8.withContiguousStorageIfAvailable { bytes in
+        let image = mapped.map { $0.image(band: band, layout: layout, color: cellPalette.color(for:)) }
+            ?? contentText.utf8.withContiguousStorageIfAvailable { bytes in
             MinimapCellRenderer.render(bytes: bytes, lineStarts: starts, band: band, layout: layout) { line in
                 self.cellPalette.color(for: line < self.lineClasses.count ? self.lineClasses[line] : .body)
             }
@@ -672,26 +688,7 @@ final class EditorMinimapView: NSView {
         // section breaks. The Rhythm Pillars visual already represents
         // density variation, so no visible dot is drawn — only the mark
         // is appended.
-        let denom = max(1, totalLineCount - 1)
-        var blankRunStart: Int? = nil
-        var blankRunLength = 0
-        for (li, len) in lineLengths.enumerated() {
-            if len == 0 {
-                if blankRunStart == nil { blankRunStart = li }
-                blankRunLength += 1
-            } else {
-                if let start = blankRunStart, blankRunLength >= 3 {
-                    let y = (CGFloat(start) / CGFloat(denom)) * height
-                    marks.append(StructuralMark(kind: .section, line: start, y: y))
-                }
-                blankRunStart = nil
-                blankRunLength = 0
-            }
-        }
-        if let start = blankRunStart, blankRunLength >= 3 {
-            let y = (CGFloat(start) / CGFloat(denom)) * height
-            marks.append(StructuralMark(kind: .section, line: start, y: y))
-        }
+        marks += StructuralMark.sections(lineLengths: lineLengths, height: height)
 
         lastStructuralMarks = marks
 
@@ -706,7 +703,7 @@ final class EditorMinimapView: NSView {
     private func updateSlider() {
         guard bounds.height > 0 else { return }
         var geo = geometry()
-        if lastRenderMode == .granular, !lineLengths.isEmpty, !geo.covers(renderedBand) {
+        if lastRenderMode == .granular, totalLineCount > 0, !geo.covers(renderedBand) {
             renderContent()  // the visible window left the rendered band
             geo = geometry()
         }
@@ -777,7 +774,9 @@ final class EditorMinimapView: NSView {
         updateSlider()
         let visible = Int((viewportFraction * CGFloat(totalLineCount)).rounded())
         let line = Int((newFraction * CGFloat(max(0, totalLineCount - visible))).rounded())
-        if followsLines, let scrollTo = onScrollToOffset,
+        if mapped != nil, editorViewport?() != nil {
+            onScrollToFileLine?(newFraction >= 1 ? totalLineCount - 1 : line)
+        } else if followsLines, let scrollTo = onScrollToOffset,
            let offset = MinimapEditorAnchor.utf16Offset(ofLine: line, in: contentText, lineStarts: lineByteStarts) {
             scrollTo(offset)
         } else {

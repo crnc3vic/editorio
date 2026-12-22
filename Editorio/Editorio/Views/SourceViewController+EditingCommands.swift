@@ -224,7 +224,10 @@ extension SourceViewController {
             guard let self = self, let editor = editor else { return false }
             return self.moveToFileEdge(end: end, in: editor)
         }
-        editor.prepareLineIndex { [weak self] in self?.republishSelectionMetrics() }
+        editor.prepareLineIndex { [weak self] in
+            self?.republishSelectionMetrics()
+            self?.continueMappedScroll()
+        }
         // N5r (final sweep 2802cea, 3/6): the first scroll fractions after a
         // window replacement are measured against the OLD window's geometry (an
         // end-capped 25 K window read 0.08 where 0.04 was meant), and
@@ -389,6 +392,7 @@ extension SourceViewController {
     /// off-main after every load, so this waits for it and never scans.
     private func jumpInLargeFileEditor(_ editor: LargeFileEditorView, line: Int, column: Int?, length: Int = 0,
                                        allowSlide: Bool = true, recheck: Bool = true) {
+        mappedScrollTarget = nil  // the newest jump wins
         guard let mmap = windowedMMapFile, let window = windowedLoadedRange else {
             editor.placeCaret(line: line - 1, column: column, using: activeDocument?.lineIndex ?? lineIndex)
             republishSelectionMetrics()

@@ -1,0 +1,66 @@
+//
+//  SourceViewController+MappedScroll.swift
+//  Editorio
+//
+//  Lines of a memory-mapped file and the scroll position. The editor holds only
+//  a part of such a file (`windowedLoadedRange`), so the minimap reads and sets
+//  the position as a line of the file, and a line outside that part loads first.
+//
+
+import AppKit
+
+extension SourceViewController {
+    /// The 0-based file line at the top of the view, where `offset` is the first
+    /// visible character. While a jump is on its way, the line it goes to. Nil
+    /// for a document in memory, and until the loaded part has its line index.
+    func topMappedLine(atOffset offset: Int?) -> Int? {
+        guard let window = windowedLoadedRange else { return nil }
+        if let mappedScrollTarget { return mappedScrollTarget }
+        guard let offset, let local = largeFileEditor?.lineColumn(forOffset: offset) else { return nil }
+        return window.lowerBound + local.line - 1
+    }
+
+    /// Puts a 0-based file line at the top of the view. During a drag the calls
+    /// come faster than the file loads: the newest line wins.
+    func scrollMappedFile(toLine line: Int) {
+        guard let mmap = windowedMMapFile else { return }
+        mappedScrollTarget = max(0, min(line, mmap.lineCount - 1))
+        continueMappedScroll()
+    }
+
+    /// Goes on to the wanted line; every load of a part of the file ends here.
+    func continueMappedScroll() {
+        guard let target = mappedScrollTarget, !isWindowSliding, let mmap = windowedMMapFile,
+              let window = windowedLoadedRange, let editor = largeFileEditor else { return }
+        // Away from the edges of the part, where a scroll would load the next one at once.
+        let margin = MemoryMappedTextFile.overscanLines
+        let isLoaded = window.contains(target)
+            && (window.lowerBound == 0 || target - window.lowerBound >= margin)
+            && (window.upperBound >= mmap.lineCount || window.upperBound - target > margin)
+        guard isLoaded else { return loadWindow(around: target) }
+        guard let offset = editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) else { return }
+        placeMappedLine(target, offset: offset, isLast: target == mmap.lineCount - 1, triesLeft: 40)
+    }
+
+    /// Waits for the new part's height, then scrolls, and reports the position
+    /// again once the layout has it.
+    private func placeMappedLine(_ line: Int, offset: Int, isLast: Bool, triesLeft: Int) {
+        guard mappedScrollTarget == line, let editor = largeFileEditor, let geometry = editor.scrollGeometry else { return }
+        if geometry.documentHeight == nil, triesLeft > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
+                self?.placeMappedLine(line, offset: offset, isLast: isLast, triesLeft: triesLeft - 1)
+            }
+            return
+        }
+        if isLast {
+            geometry.scrollToDocumentEnd()
+        } else {
+            SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: offset)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self, self.mappedScrollTarget == line else { return }
+            self.mappedScrollTarget = nil
+            self.largeFileEditor?.republishScrollPosition()
+        }
+    }
+}
