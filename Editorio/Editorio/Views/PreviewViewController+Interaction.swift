@@ -159,6 +159,12 @@ final class ActionMenuItem: NSMenuItem {
 }
 
 extension NSPasteboard {
+    /// The text when it is short enough to be an address. A large one never becomes a second copy in memory.
+    var shortText: String? {
+        guard let data = data(forType: .string), data.count < 8_192 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     func setPlainText(_ text: String) {
         clearContents()
         setString(text, forType: .string)

@@ -39,7 +39,7 @@ extension SourceViewController {
     func format(_ command: FormatCommand) -> Bool {
         guard let view = editableTextView(), !view.hasMarkedText(),
               let edit = command.edit(view.string as NSString, view.selectedRange(),
-                                      clipboard: command == .link ? NSPasteboard.general.string(forType: .string) : nil) else { return false }
+                                      clipboard: command == .link ? NSPasteboard.general.shortText : nil) else { return false }
         return apply(edit, in: view)
     }
 
@@ -68,7 +68,7 @@ extension NSTextView {
 
 extension EditorTextView {
     override func paste(_ sender: Any?) {
-        if isEditable, let pasted = NSPasteboard.general.string(forType: .string), pasteAsLink(pasted) { return }
+        if isEditable, selectedRange().length > 0, let pasted = NSPasteboard.general.shortText, pasteAsLink(pasted) { return }
         super.paste(sender)
     }
 }

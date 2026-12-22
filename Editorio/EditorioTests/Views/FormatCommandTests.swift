@@ -104,7 +104,8 @@ final class FormatCommandTests: WindowTestCase {
         let menu = NSMenu()
         FormatMenuController().install(in: menu)
         let items = try XCTUnwrap(menu.item(withTitle: "Format")?.submenu?.items.filter { !$0.isSeparatorItem })
-        XCTAssertEqual(items.count, FormatCommand.allCases.count)
+        XCTAssertEqual(items.map(\.title).last, "Copy as HTML")
+        XCTAssertEqual(items.count, FormatCommand.allCases.count + 1)
         XCTAssertEqual(Set(items.map(\.tag)), Set(FormatCommand.allCases.map(\.rawValue)))
         let keys = items.map { "\($0.keyEquivalent) \($0.keyEquivalentModifierMask.rawValue)" }
         XCTAssertEqual(Set(keys).count, keys.count)

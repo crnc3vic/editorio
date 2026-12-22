@@ -231,7 +231,7 @@ final class CrashRecoveryManagerTests: XCTestCase {
         docs.append(doc)
 
         doc.applyReplaceAll("originalZZ")  // autosave wrote this…
-        try "originalZZ".write(to: url, atomically: true, encoding: .utf8)
+        try doc.write(to: url, ofType: MarkdownDocument.markdownTypeName)
         AutosaveManager.shared.recordSavedState(doc)
         doc.applyReplaceAll("original")    // …then ⌘Z brought the counter back to zero
         doc.updateChangeCount(.changeCleared)
@@ -258,7 +258,7 @@ final class CrashRecoveryManagerTests: XCTestCase {
         NSDocumentController.shared.addDocument(doc)
         docs.append(doc)
         doc.applyReplaceAll("originalQQ")                       // typed…
-        try "originalQQ".write(to: url, atomically: true, encoding: .utf8)
+        try doc.write(to: url, ofType: MarkdownDocument.markdownTypeName)
         AutosaveManager.shared.recordSavedState(doc)            // …autosaved…
         doc.applyReplaceAll("original")
         doc.updateChangeCount(.changeCleared)                   // …⌘Z back to clean

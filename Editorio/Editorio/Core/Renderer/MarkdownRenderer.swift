@@ -565,7 +565,7 @@ class MarkdownRenderer {
                              textColor: theme.textColor,
                              headerColor: theme.headingColor,
                              headerFont: cachedFont(size: baseFontSize, bold: true),
-                             borderColor: theme.textColor.withAlphaComponent(0.25),
+                             borderColor: theme.textColor.withAlphaComponent(0.45),
                              lineSpacing: (lineSpacing - 1.0) * baseFontSize)
     }
 
