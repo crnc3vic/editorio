@@ -296,14 +296,14 @@ final class ThemeManagerTests: XCTestCase {
     func test_followSystemAppearance_setsThemeBasedOnSystem() {
         // Given
         let initialTheme = sut.currentTheme
+        sut.applyTheme(descriptorID: "default-dark")  // has a light and a dark variant
         
         // When
         sut.followSystemAppearance()
         
         // Then - the variant of the selected theme that fits the system
         XCTAssertEqual(sut.currentTheme.id, sut.effectiveThemeID)
-        let appearance = sut.registry[sut.currentTheme.id]?.appearance
-        XCTAssertEqual(appearance, ThemeManager.systemAppearanceIsDark() ? .dark : .light)
+        XCTAssertEqual(sut.registry[sut.currentTheme.id]?.appearance, ThemeManager.systemAppearanceIsDark() ? .dark : .light)
         
         // Cleanup
         sut.setTheme(initialTheme)

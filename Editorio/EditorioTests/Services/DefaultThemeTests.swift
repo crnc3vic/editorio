@@ -51,6 +51,7 @@ final class DefaultThemeTests: XCTestCase {
 
     func test_aMacOnTheOldDefault_movesOnce() {
         XCTAssertEqual(launch(selected: "default-dark"), "heather-dark")
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: ThemeManager.defaultMoveKey), "the move is remembered")
         XCTAssertEqual(launch(selected: "default-light"), "heather-light")
         // Back to the old one by choice: the next launch keeps it.
         XCTAssertEqual(launch(selected: "default-dark", moved: true), "default-dark")
