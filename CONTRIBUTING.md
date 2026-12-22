@@ -37,6 +37,16 @@ cd EditorioCore && cargo test
 
 Add or update tests with every behavior change. Bug fixes should come with a test that fails before the fix.
 
+### Markdown test files
+
+[`test-files/`](test-files/README.md) holds Markdown files for every edge case: all writing systems, Unicode, Markdown, old encodings, damaged bytes, huge files and strange names. Both test suites run on them. The files over 200 KB are not in git, and the tests skip them until you make them:
+
+```bash
+python3 test-files/generate.py
+```
+
+Its README says which files to open for each feature, and how to add one. Add a file when you fix a bug that a new kind of file shows.
+
 ## Code style
 
 - **Swift:** follow the existing style. The [SwiftLint](https://github.com/realm/SwiftLint) configuration is in `.swiftlint.yml`.
