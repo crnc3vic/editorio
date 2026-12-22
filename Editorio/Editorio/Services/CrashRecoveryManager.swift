@@ -204,13 +204,21 @@ final class CrashRecoveryManager {
         return entries.sorted { $0.timestamp > $1.timestamp }
     }
 
-    /// Restore all recovered entries as new untitled documents.
-    func restoreAll(_ entries: [RecoveryEntry]) {
+    /// Restore all recovered entries as new untitled documents, the first one in front:
+    /// behind an empty Untitled the text looks lost.
+    func restoreAll(_ entries: [RecoveryEntry], in workspace: WorkspaceController? = CrashRecoveryManager.keyWorkspace) {
+        var restored: [MarkdownDocument] = []
         for entry in entries {
-            restoreEntry(entry)
+            if let doc = restoreEntry(entry, in: workspace, activate: restored.isEmpty) { restored.append(doc) }
         }
-        // Delete all recovery files after restoration.
+        // Delete all recovery files after restoration. The text is not on disk yet: a crash
+        // before the next tick of the timer must not lose it.
         discardAll()
+        restored.forEach(writeSnapshot)
+    }
+
+    private static var keyWorkspace: WorkspaceController? {
+        (NSApp.keyWindow?.windowController as? DocumentWindowController)?.workspace
     }
 
     func tickForTesting() { writeSnapshotsForAllDocuments() }
@@ -304,10 +312,10 @@ final class CrashRecoveryManager {
         }
     }
 
-    private func restoreEntry(_ entry: RecoveryEntry) {
+    private func restoreEntry(_ entry: RecoveryEntry, in workspace: WorkspaceController?, activate: Bool) -> MarkdownDocument? {
         let typeName = NSDocumentController.shared.defaultType ?? MarkdownDocument.plainTextTypeName
 
-        guard let doc = try? MarkdownDocument(type: typeName) else { return }
+        guard let doc = try? MarkdownDocument(type: typeName) else { return nil }
         doc.suppressWindowCreation = true
         doc.applyReplaceAll(entry.content)
         NSDocumentController.shared.addDocument(doc)
@@ -325,13 +333,13 @@ final class CrashRecoveryManager {
         }
 
         // Open in the key window's workspace if available.
-        if let keyWindow = NSApp.keyWindow,
-           let wc = keyWindow.windowController as? DocumentWindowController {
-            wc.workspace.open(doc, activate: false)
+        if let workspace {
+            workspace.open(doc, activate: activate)
         } else {
             doc.suppressWindowCreation = false
             doc.makeWindowControllers()
             doc.showWindows()
         }
+        return doc
     }
 }
