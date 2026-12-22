@@ -339,6 +339,32 @@ final class StableScrollGeometry {
         if atBottom || scrollView.contentView.bounds.maxY > textView.frame.height + 0.5 { pinToEnd() }
     }
 
+    /// The model's y of the text at the clip top, the way into its paragraph included. It reads the
+    /// laid-out viewport: a question for a point can make TextKit estimate again.
+    func modelYAtTop(of clip: NSRect) -> CGFloat? {
+        guard let textView, let model else { return nil }
+        let layoutTop = max(0, clip.minY - insetY)
+        let textLayout = textView.textKit2LayoutManager
+        guard let content = textLayout.textContentManager,
+              let viewport = textLayout.textViewportLayoutController.viewportRange else { return nil }
+        var top: CGFloat?
+        textLayout.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            guard frame.maxY > layoutTop else {
+                return fragment.rangeInElement.endLocation.compare(viewport.endLocation) == .orderedAscending
+            }
+            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+            let end = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.endLocation)
+            // A picture is one row in the model, however high it is.
+            let below = end >= model.length ? model.totalRows : model.rowsBefore(offset: end)
+            let rows = max(1, below - model.rowsBefore(offset: start))
+            let into = max(0, min(layoutTop - frame.minY, CGFloat(rows) * rowHeight))
+            top = y(forOffset: start).map { $0 + into }
+            return false
+        }
+        return top
+    }
+
     /// The smallest per-row height among laid-out fragments — plain rows;
     /// a fallback-font (emoji) row is taller and must not set the scale.
     private func measureRowHeight(_ layoutManager: NSTextLayoutManager, _ viewport: NSTextRange) {

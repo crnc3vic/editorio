@@ -21,32 +21,6 @@ extension StableScrollGeometry {
         lastMove = 0
     }
 
-    /// The model's y of the text at the clip top, the way into its paragraph included. It reads the
-    /// laid-out viewport: a question for a point can make TextKit estimate again.
-    func modelYAtTop(of clip: NSRect) -> CGFloat? {
-        guard let textView, let model else { return nil }
-        let layoutTop = max(0, clip.minY - insetY)
-        let textLayout = textView.textKit2LayoutManager
-        guard let content = textLayout.textContentManager,
-              let viewport = textLayout.textViewportLayoutController.viewportRange else { return nil }
-        var top: CGFloat?
-        textLayout.enumerateTextLayoutFragments(from: viewport.location, options: []) { fragment in
-            let frame = fragment.layoutFragmentFrame
-            guard frame.maxY > layoutTop else {
-                return fragment.rangeInElement.endLocation.compare(viewport.endLocation) == .orderedAscending
-            }
-            let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-            let end = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.endLocation)
-            // A picture is one row in the model, however high it is.
-            let below = end >= model.length ? model.totalRows : model.rowsBefore(offset: end)
-            let rows = max(1, below - model.rowsBefore(offset: start))
-            let into = max(0, min(layoutTop - frame.minY, CGFloat(rows) * rowHeight))
-            top = y(forOffset: start).map { $0 + into }
-            return false
-        }
-        return top
-    }
-
     /// The clip goes to a place on purpose: what the wheel did before counts no more.
     func forgetPlace() {
         readerPlace = nil
@@ -68,7 +42,7 @@ extension StableScrollGeometry {
         // and no text there means that the move went past the end.
         let isStill = last.map { abs($0.clipY - clip.minY) < 0.5 } ?? false
         guard let before = last?.modelY, step != nil || isStill, !isRebuilding || actual == nil else {
-            guard let actual else { return scrollToDocumentEnd() }
+            guard let actual else { return isBelowTheEnd(clip) && scrollToDocumentEnd() }
             readerPlace = (actual, clip.minY)
             return false
         }
@@ -85,6 +59,13 @@ extension StableScrollGeometry {
         guard let target = offset(inRowAtY: expected) else { return false }
         putBack(target, at: expected, tolerance: tolerance)
         return true
+    }
+
+    /// No text at the clip can also mean text that is not laid out yet (new content, a new picture).
+    private func isBelowTheEnd(_ clip: NSRect) -> Bool {
+        guard let layout = textView?.textKit2LayoutManager, let document = layout.textContentManager?.documentRange,
+              let end = Self.endY(layout, document) else { return false }
+        return clip.minY > end + insetY
     }
 
     /// Puts the character at the clip top before the next frame is drawn. TextKit comes closer with

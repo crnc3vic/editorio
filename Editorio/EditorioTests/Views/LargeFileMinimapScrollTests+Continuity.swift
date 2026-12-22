@@ -139,6 +139,17 @@ extension LargeFileMinimapScrollTests {
         XCTAssertLessThan(back, 5_000, "the text jumped back")
     }
 
+    /// T20: text that comes into an empty editor shows from its first line.
+    func test_T20_textIntoAnEmptyEditor_opensAtTheTop() {
+        let (window, editor, _) = makeWindowedEditor(sections: 0, text: "")
+        defer { window.orderOut(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        editor.setContent(String(repeating: "A line of text\n", count: 20_000), document: nil as AnyObject?)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        XCTAssertEqual(topChar(editor), 0)
+        XCTAssertEqual(editor.editorScrollView.contentView.bounds.minY, 0, accuracy: 0.5)
+    }
+
     private func sendWheel(_ editor: LargeFileEditorView, by delta: Int32) {
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)
