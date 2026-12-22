@@ -58,6 +58,17 @@ enum QuoteBar {
         return result
     }
 
+    /// The bars as an indent, for other apps. RTF knows table cells only: a bar there becomes one,
+    /// and swallows the text up to the next table.
+    static func asIndent(_ style: NSParagraphStyle) -> NSParagraphStyle {
+        guard hasBar(style), let result = style.mutableCopy() as? NSMutableParagraphStyle else { return style }
+        result.textBlocks = style.textBlocks.filter { $0 is NSTextTableBlock }
+        let width = indent * CGFloat(style.textBlocks.count - result.textBlocks.count)
+        result.headIndent += width
+        result.firstLineHeadIndent += width
+        return result
+    }
+
     private static func hasBar(_ style: Any?) -> Bool {
         (style as? NSParagraphStyle)?.textBlocks.contains { !($0 is NSTextTableBlock) } ?? false
     }

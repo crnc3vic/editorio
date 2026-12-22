@@ -32,7 +32,8 @@ enum RichCopy {
         text.enumerateAttributes(in: all) { attributes, range, _ in
             var kept: [NSAttributedString.Key: Any] = [:]
             if let font = attributes[.font] as? NSFont { kept[.font] = known(font) }
-            for key in [NSAttributedString.Key.paragraphStyle, .strikethroughStyle, .superscript, .baselineOffset] { kept[key] = attributes[key] }
+            kept[.paragraphStyle] = (attributes[.paragraphStyle] as? NSParagraphStyle).map(QuoteBar.asIndent)
+            for key in [NSAttributedString.Key.strikethroughStyle, .superscript, .baselineOffset] { kept[key] = attributes[key] }
             if let address = attributes[.editorioLinkURL] as? String, let url = URL(string: address), url.scheme != nil { kept[.link] = url }
             result.setAttributes(kept, range: range)
         }

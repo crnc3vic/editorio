@@ -95,4 +95,20 @@ final class RichCopyTests: WindowTestCase {
         editor.setSelectedRange((editor.string as NSString).range(of: "**bold**"))
         XCTAssertEqual(copied(), "<p><strong>bold</strong></p>\n")
     }
+
+    func test_quotesAndAlerts_stayOutOfTheNextTable() throws {
+        try open("> [!NOTE]\n> Mind this.\n\n> Quoted\n>> Deeper\n\n| A | B |\n|---|---|\n| one | two |\n")
+        let rtf = try XCTUnwrap(RichCopy.rtf(of: try XCTUnwrap(preview.textStorage)))
+        let read = try NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
+        func style(_ word: String) throws -> NSParagraphStyle {
+            let place = (read.string as NSString).range(of: word).location
+            return try XCTUnwrap(read.attribute(.paragraphStyle, at: place, effectiveRange: nil) as? NSParagraphStyle, word)
+        }
+        for word in ["Mind this", "Quoted", "Deeper"] {
+            XCTAssertEqual(try style(word).textBlocks, [], word)
+            XCTAssertGreaterThan(try style(word).headIndent, 10, word)
+        }
+        XCTAssertGreaterThan(try style("Deeper").headIndent, try style("Quoted").headIndent)
+        for word in ["A\n", "one", "two"] { XCTAssertEqual(try style(word).textBlocks.count, 1, word) }
+    }
 }
