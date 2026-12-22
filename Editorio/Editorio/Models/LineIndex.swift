@@ -74,6 +74,18 @@ final class LineIndex {
         self.starts = [0]
     }
 
+    /// The lines of a part of a memory-mapped file. `MemoryMappedTextFile` ends
+    /// a line at a line feed only, so a lone CR ends none here: line n of the
+    /// part must be line n of the file.
+    convenience init(lineFeedsIn text: String) {
+        self.init()
+        var offset = 0
+        for unit in text.utf16 {
+            offset += 1
+            if unit == 0x0A { starts.append(offset) }
+        }
+    }
+
     /// Build from a complete string.
     convenience init(text: String) {
         self.init()
