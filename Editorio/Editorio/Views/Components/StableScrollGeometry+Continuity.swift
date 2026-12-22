@@ -19,6 +19,7 @@ extension StableScrollGeometry {
     func noteWheel() {
         wheelStep = (wheelStep ?? 0) + lastMove
         lastMove = 0
+        gaveUpAtTop = false
     }
 
     /// The clip goes to a place on purpose: what the wheel did before counts no more.
@@ -41,13 +42,14 @@ extension StableScrollGeometry {
         // The clip is at the top, but TextKit still has later text there. The reader cannot scroll up
         // from here, and TextKit can swap in the first line at any pass.
         let isFalseTop = isAtFalseTop(actual, clip)
+        if !isFalseTop { gaveUpAtTop = false }
         // Something else moved the clip (an arrow key, a search hit, AppKit): the text there is right,
         // and no text there means that the move went past the end.
         let isStill = last.map { abs($0.clipY - clip.minY) < 0.5 } ?? false
         guard let before = last?.modelY, step != nil || isStill, !isRebuilding || actual == nil else {
             guard let actual else { return isBelowTheEnd(clip) && scrollToDocumentEnd() }
             if isFalseTop {
-                guard !isPlacing else { return false }  // a placement in progress looks for itself
+                guard !isPlacing, !gaveUpAtTop else { return false }  // a placement in progress looks for itself
                 putBack(0, at: 0, tolerance: 1.5 * clip.height)
                 return true
             }
@@ -100,7 +102,9 @@ extension StableScrollGeometry {
         }
         // No luck: keep the text that is there (another try at each pass would never end).
         readerPlace = nil
-        if modelYAtTop(of: scrollView.contentView.bounds) == nil { scrollToDocumentEnd() }
+        let clip = scrollView.contentView.bounds, top = modelYAtTop(of: clip)
+        gaveUpAtTop = isAtFalseTop(top, clip)
+        if top == nil { scrollToDocumentEnd() }
     }
 
     /// The character that starts the visual row at `y`: in a very long line, far from the line's start.

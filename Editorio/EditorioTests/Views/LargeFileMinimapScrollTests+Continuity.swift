@@ -181,6 +181,27 @@ extension LargeFileMinimapScrollTests {
         }
     }
 
+    /// T22: when the first line does not come, the next pass does not try again (that would never
+    /// end). The next turn of the wheel does.
+    func test_T22_firstLineThatDoesNotCome_isTriedOncePerWheelStep() {
+        let (window, editor, _) = makeWindowedEditor(sections: 600)
+        defer { window.orderOut(nil) }
+        let geometry = editor.scrollGeometry!, clip = editor.editorScrollView.contentView
+        XCTAssertTrue(geometry.scroll(toOffset: 60_000))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let there = clip.bounds.minY
+        let atTop = NSRect(x: 0, y: 0, width: clip.bounds.width, height: clip.bounds.height)  // the text there is a later one
+        geometry.forgetPlace()
+        geometry.gaveUpAtTop = true
+        XCTAssertFalse(geometry.keptPlace(clip: atTop, hasText: true))
+        XCTAssertEqual(clip.bounds.minY, there, accuracy: 0.5, "no new try")
+        geometry.noteWheel()
+        geometry.wheelStep = nil
+        XCTAssertTrue(geometry.keptPlace(clip: atTop, hasText: true))
+        XCTAssertEqual(topChar(editor), 0)
+        XCTAssertEqual(clip.bounds.minY, 0, accuracy: 0.5)
+    }
+
     private func sendWheel(_ editor: LargeFileEditorView, by delta: Int32) {
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)

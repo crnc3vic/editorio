@@ -68,6 +68,8 @@ final class StableScrollGeometry {
     /// far a wheel moved the clip since (nil: not at all). See +Continuity.
     var readerPlace: (modelY: CGFloat, clipY: CGFloat)?
     var wheelStep: CGFloat?
+    /// The first line did not come to the clip at 0: no new try until the reader scrolls. See +Continuity.
+    var gaveUpAtTop = false
     /// The model does not describe the text or its wrap: a new one is on its way.
     var isRebuilding = false
     /// The clip's latest move, by whatever moved it.
