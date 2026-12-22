@@ -62,8 +62,7 @@ final class PieceTreeTests: XCTestCase {
 
     // MARK: - 3. Line-lookup performance
 
-    func test_03_lineLookupSubMillisecondAtScale() throws {
-        try PerfBudget.skipUnlessEnforced()
+    func test_03_lineLookupSubMillisecondAtScale() {
         // Build a 100k-line document.
         let line = "abcdef\n"
         var blob = ""
@@ -78,7 +77,9 @@ final class PieceTreeTests: XCTestCase {
         }
         let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1_000_000  // µs
         let perLookup = elapsed / 1000
-        XCTAssertLessThan(perLookup, 50, "line lookup averaged \(perLookup) µs — budget 50 µs")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(perLookup, 50, "line lookup averaged \(perLookup) µs — budget 50 µs")
+        }
     }
 
     // MARK: - 11. Multiple pastes preserve content

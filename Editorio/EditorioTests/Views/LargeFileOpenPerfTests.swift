@@ -172,6 +172,7 @@ final class LargeFileOpenPerfTests: XCTestCase {
     /// domain Project Gutenberg text, converted to Markdown). The test is
     /// skipped when it isn't set so the suite stays green on CI.
     func test_displayContent_realDonQuixote_synchronousBudget_isUnder500ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         guard let fixturePath = ProcessInfo.processInfo.environment["EDITORIO_DON_QUIXOTE_FIXTURE"],
               FileManager.default.fileExists(atPath: fixturePath) else {
             throw XCTSkip("Set EDITORIO_DON_QUIXOTE_FIXTURE to run this test")
