@@ -7,7 +7,7 @@ from . import row
 from .scrolling import BIG
 
 
-@row("scroll", "Scrolling the 2 MB source does not block the app for more than a second")
+@row("performance", "Scrolling the 2 MB source does not block the app for more than a second")
 def scroll_quick(app):
     area = app.open_source(BIG["2MB"])
     slowest = 0
