@@ -149,7 +149,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
     // MARK: Windowed fixtures (TextKit 2 only misbehaves with real layout)
 
     @MainActor
-    func makeWindowedEditor(sections: Int) -> (NSWindow, LargeFileEditorView, Int) {
+    func makeWindowedEditor(sections: Int, text: String? = nil) -> (NSWindow, LargeFileEditorView, Int) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         let editor = LargeFileEditorView(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
@@ -163,7 +163,7 @@ final class LargeFileMinimapScrollTests: XCTestCase {
                               count: 1 + (i * 7919) % 13)
             parts.append("## Heading \(i)\n\n\(para)\n\n- item a\n- item b\n\n```swift\nlet x = \(i)\n```\n")
         }
-        let content = parts.joined(separator: "\n")
+        let content = text ?? parts.joined(separator: "\n")
         editor.setContent(content, document: nil as AnyObject?)
         editor.layoutSubtreeIfNeeded()
         let deadline = Date().addingTimeInterval(5)

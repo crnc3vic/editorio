@@ -169,7 +169,9 @@ final class StableScrollGeometry {
         isRebuilding = true
         pendingRebuild?.cancel()
         let work = DispatchWorkItem { [weak self] in  // copy: the mirror keeps mutating
-            self.map { $0.rebuild(from: $0.textSnapshot().copy() as? NSString ?? "") }
+            guard let self else { return }
+            self.pendingRebuild = nil
+            self.rebuild(from: self.textSnapshot().copy() as? NSString ?? "")
         }
         pendingRebuild = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -225,10 +227,9 @@ final class StableScrollGeometry {
         // drop under the reader). A new wrap re-learns it at the end.
         let rewrapped = built.columns != model?.columns
         if rewrapped { endCorrection = 0 }
-        let reader = readerPlace.flatMap { offset(atY: $0.modelY) }
         model = built
-        isRebuilding = false
-        readerPlace = reader.flatMap { y(forOffset: $0) }.map { ($0, lastNotedClipY) }  // in the new model
+        isRebuilding = pendingRebuild != nil  // a build that a later change has already made old
+        readerPlace = nil  // the old model's y: the next pass reads it in this one
         applyHeight()
         restoreWidthAnchor(final: true)  // same wrap: nothing moves, the anchor ends
         textView?.needsLayout = true  // the end, if laid out, corrects the new height
@@ -274,7 +275,10 @@ final class StableScrollGeometry {
         guard let content = layoutManager.textContentManager else { return }
         guard let viewport = layoutManager.textViewportLayoutController.viewportRange else {
             // Below the last line: an empty page.
-            if let pending = pendingTarget { return place(pending.offset, passesLeft: pending.passesLeft) }
+            if let pending = pendingTarget {
+                forgetPlace()
+                return place(pending.offset, passesLeft: pending.passesLeft)
+            }
             _ = keptPlace(clip: scrollView.contentView.bounds, hasText: false)
             return
         }
@@ -286,6 +290,7 @@ final class StableScrollGeometry {
         Self.trace?("layout clip \(Int(clip.minY)) frame \(Int(textView.frame.height)) pending \(pendingTarget?.offset ?? -1) end \(wantsEnd)")
 
         if let pending = pendingTarget {
+            forgetPlace()
             place(pending.offset, passesLeft: pending.passesLeft)
             return
         }
@@ -293,6 +298,7 @@ final class StableScrollGeometry {
         // (where a narrower wrap's end can now be): hold the anchored line
         // instead of reading the end there.
         if let anchor = widthAnchor, now() - widthChangedAt < 0.5 {
+            forgetPlace()
             place(anchor, passesLeft: 3)
             return
         }

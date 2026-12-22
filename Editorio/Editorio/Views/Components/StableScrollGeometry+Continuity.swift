@@ -38,7 +38,8 @@ extension StableScrollGeometry {
             let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
             let end = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.endLocation)
             // A picture is one row in the model, however high it is.
-            let rows = max(1, model.rowsBefore(offset: end) - model.rowsBefore(offset: start))
+            let below = end >= model.length ? model.totalRows : model.rowsBefore(offset: end)
+            let rows = max(1, below - model.rowsBefore(offset: start))
             let into = max(0, min(layoutTop - frame.minY, CGFloat(rows) * rowHeight))
             top = y(forOffset: start).map { $0 + into }
             return false
@@ -46,28 +47,36 @@ extension StableScrollGeometry {
         return top
     }
 
+    /// The clip goes to a place on purpose: what the wheel did before counts no more.
+    func forgetPlace() {
+        readerPlace = nil
+        wheelStep = nil
+        lastMove = 0
+    }
+
     /// Called after each layout pass. True when the text had left the reader and was put back.
     func keptPlace(clip: NSRect, hasText: Bool) -> Bool {
         let step = wheelStep, last = readerPlace
-        wheelStep = nil
-        lastMove = 0
-        readerPlace = nil
+        forgetPlace()
         guard let modelHeight = paddedModelHeight, pendingTarget == nil, !wantsEnd, widthAnchor == nil else { return false }
         var actual = hasText ? modelYAtTop(of: clip) : nil
         if hasText, actual == nil {  // the clip moved on after the pass
             withPlacing { textView?.textKit2LayoutManager.textViewportLayoutController.layoutViewport() }
             actual = modelYAtTop(of: clip)
         }
-        // Something else moved the clip (an arrow key, a search hit, AppKit): the text there is right.
+        // Something else moved the clip (an arrow key, a search hit, AppKit): the text there is right,
+        // and no text there means that the move went past the end.
         let isStill = last.map { abs($0.clipY - clip.minY) < 0.5 } ?? false
-        guard let before = last?.modelY, actual == nil || !isRebuilding && (step != nil || isStill) else {
-            readerPlace = actual.map { ($0, clip.minY) }
+        guard let before = last?.modelY, step != nil || isStill, !isRebuilding || actual == nil else {
+            guard let actual else { return scrollToDocumentEnd() }
+            readerPlace = (actual, clip.minY)
             return false
         }
         let expected = max(0, min(before + (step ?? 0), modelHeight - clip.height))
-        // The model counts rows of plain text. Emoji rows, headings and pictures are higher.
-        let tolerance = 1.5 * clip.height + abs(step ?? 0) / 2
-        if let actual, abs(actual - expected) <= tolerance {
+        // Less far than the wheel went is right too: a picture is one row in the model, however high.
+        let tolerance = 1.5 * clip.height
+        let near = (min(before, expected) - tolerance)...(max(before, expected) + tolerance)
+        if let actual, near.contains(actual) {
             readerPlace = (actual, clip.minY)
             return false
         }

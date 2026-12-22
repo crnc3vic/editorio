@@ -55,19 +55,18 @@ extension LargeFileMinimapScrollTests {
         }
     }
 
-    /// T15: a clip below the last line shows no text and TextKit then stops its layout passes. The
-    /// text comes back without help from the reader.
+    /// T15: a jump below the last line shows no text and TextKit then stops its layout passes. The
+    /// end of the document comes back without help from the reader.
     func test_T15_emptyPageBelowTheEnd_showsTextAgain() {
         let (window, editor, _) = makeWindowedEditor(sections: 600)
         defer { window.orderOut(nil) }
         XCTAssertTrue(editor.scrollGeometry!.scroll(toOffset: 100_000))
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let before = topChar(editor)
         let clip = editor.editorScrollView.contentView
         editor.scrollGeometry!.ensureRoom(for: editor.editorView.frame.height * 3)
         clip.scroll(to: NSPoint(x: 0, y: editor.editorView.frame.height - clip.bounds.height))
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        XCTAssertEqual(CGFloat(topChar(editor)), CGFloat(before), accuracy: 2_000, "the page must show text")
+        XCTAssertTrue(showsDocumentEnd(editor), "the page must show the end of the text")
     }
 
     /// T16: a very high row (a picture) counts as one row in the model. The wheel goes over it
@@ -81,10 +80,12 @@ extension LargeFileMinimapScrollTests {
         high.minimumLineHeight = 6_000
         storage.addAttribute(.paragraphStyle, value: high, range: row)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        for up in [false, true] {
-            let steps = wheelSteps(editor, up: up, by: 300)
-            XCTAssertLessThan(steps.back, 1_500, "up \(up)")
-            XCTAssertLessThan(steps.ahead, 2_000, "up \(up)")
+        for delta: Int32 in [300, 4000] {
+            for up in [false, true] {
+                let steps = wheelSteps(editor, up: up, by: delta)
+                XCTAssertLessThan(steps.back, 1_500, "up \(up) by \(delta)")
+                XCTAssertLessThan(steps.ahead, 2_000 + CGFloat(delta), "up \(up) by \(delta)")
+            }
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         XCTAssertEqual(topChar(editor), 0)
@@ -101,5 +102,46 @@ extension LargeFileMinimapScrollTests {
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             XCTAssertEqual(CGFloat(topChar(editor)), CGFloat(target), accuracy: 2_000)
         }
+    }
+
+    /// A place deep in one very long line, as the character at the clip top.
+    private func charAtTop(_ editor: LargeFileEditorView) -> Int {
+        let view: EditorTextView = editor.editorView
+        return view.characterIndexForInsertion(at: NSPoint(x: 40, y: editor.editorScrollView.contentView.bounds.minY + 4))
+    }
+
+    /// T18: an edit deep in a very long line gives a new model. The reader stays in the line.
+    func test_T18_editDeepInALongLine_doesNotMoveTheReader() {
+        let long = String(repeating: "\"key\": 12345, ", count: 8_000)
+        let (window, editor, _) = makeWindowedEditor(sections: 0, text: "first\n\(long)\nlast\n\(long)\n")
+        defer { window.orderOut(nil) }
+        for _ in 0..<8 { sendWheel(editor, by: -700) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let before = charAtTop(editor)
+        XCTAssertGreaterThan(before, 10_000, "the reader must be deep in the line")
+        editor.editorView.setSelectedRange(NSRange(location: before + 500, length: 0))
+        editor.editorView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        XCTAssertEqual(CGFloat(charAtTop(editor)), CGFloat(before), accuracy: 400)
+    }
+
+    /// T19: one huge line without a newline at its end. A fast wheel reads all of it.
+    func test_T19_fastWheel_readsOneHugeLineToItsEnd() {
+        let line = String(repeating: "\"key\": 12345, ", count: 20_000)
+        let (window, editor, length) = makeWindowedEditor(sections: 0, text: line)
+        defer { window.orderOut(nil) }
+        var last = 0, back = 0
+        wheel(editor, up: false, by: 4000) {
+            let top = self.charAtTop(editor)
+            (back, last) = (max(back, last - top), top)
+        }
+        XCTAssertGreaterThan(last, length - 10_000, "the end of the line must show")
+        XCTAssertLessThan(back, 5_000, "the text jumped back")
+    }
+
+    private func sendWheel(_ editor: LargeFileEditorView, by delta: Int32) {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)!
+        editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
     }
 }
