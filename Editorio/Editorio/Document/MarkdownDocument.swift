@@ -809,10 +809,6 @@ class MarkdownDocument: NSDocument {
         #endif
         
         try writeToDisk(data, at: url)
-        
-        #if DEBUG
-        NSLog("[SAVE] write(to:ofType:) - write SUCCEEDED")
-        #endif
     }
     
     /// Also override data(ofType:) as a fallback in case NSDocument calls it directly.

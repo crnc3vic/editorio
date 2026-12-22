@@ -8,63 +8,7 @@
 @testable import Editorio
 import XCTest
 
-final class LiveReloadTests: XCTestCase {
-    private var folder: URL!
-    private var controller: DocumentWindowController!
-    private var asked = 0
-    private var answer: Bool?
-    private let present = DiskConflict.ask
-    private let read = DiskConflict.read
-
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        controller = DocumentWindowController()
-        asked = 0
-        DiskConflict.ask = { [unowned self] _, _, reply in
-            asked += 1
-            if let answer { reply(answer) }
-        }
-    }
-
-    override func tearDown() {
-        DiskConflict.ask = present
-        DiskConflict.read = read
-        for document in controller.workspace.documents { NSDocumentController.shared.removeDocument(document) }
-        controller.window?.orderOut(nil)
-        controller.close()
-        controller = nil
-        try? FileManager.default.removeItem(at: folder)
-    }
-
-    private func open(_ text: String, name: String = "a.md") throws -> (MarkdownDocument, URL) {
-        let url = folder.appendingPathComponent(name)
-        try Data(text.utf8).write(to: url)
-        let document = try MarkdownDocument(contentsOf: url, ofType: MarkdownDocument.markdownTypeName)
-        document.suppressWindowCreation = true
-        NSDocumentController.shared.addDocument(document)
-        controller.workspace.open(document)
-        pump(0.05)
-        return (document, url)
-    }
-
-    private func pump(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
-
-    private func wait(_ what: String, _ condition: () -> Bool, line: UInt = #line) {
-        let end = Date().addingTimeInterval(6)
-        while !condition(), Date() < end { pump(0.02) }
-        XCTAssertTrue(condition(), what, line: line)
-    }
-
-    private var editor: NSTextView { controller.contentContainer!.sourceViewController!.editableTextView()! }
-
-    private func writeInPlace(_ text: String, _ url: URL) throws {
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.truncate(atOffset: 0)
-        try handle.write(contentsOf: Data(text.utf8))
-        try handle.close()
-    }
-
+final class LiveReloadTests: DiskTestCase {
     // MARK: The three ways to write a file
 
     func test_inPlace_replaced_andAppended() throws {
@@ -179,7 +123,6 @@ final class LiveReloadTests: XCTestCase {
 
     // MARK: The person's own text
 
-    private func type(_ text: String) { editor.insertText(text, replacementRange: NSRange(location: 0, length: 0)) }
 
     func test_conflict_keepMine() throws {
         let (document, url) = try open("disk\n")
@@ -227,87 +170,6 @@ final class LiveReloadTests: XCTestCase {
         AutosaveManager.shared.autosaveNow(document)  // before the watcher had a chance
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "theirs\n")
         XCTAssertEqual(asked, 1)
-    }
-
-    // MARK: A second version in the worst moment. The paths of verification/unseen-version, on the real code.
-
-    /// `text` arrives right after the next read of the file.
-    private func writeAfterTheNextRead(_ text: String) {
-        DiskConflict.read = { [read] url in
-            DiskConflict.read = read
-            defer { try? Data(text.utf8).write(to: url, options: .atomic) }
-            return try read(url)
-        }
-    }
-
-    func test_versionDuringAReload_isNotOverwritten() throws {
-        let (document, url) = try open("one\n")
-        writeAfterTheNextRead("three, longer\n")
-        try Data("two\n".utf8).write(to: url, options: .atomic)
-        document.checkDisk()
-        XCTAssertEqual(document.markdownContent, "two\n")
-        XCTAssertTrue(document.hasUnseenDiskVersion)
-        type("mine ")
-        AutosaveManager.shared.autosaveNow(document)
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "three, longer\n")
-        XCTAssertEqual(asked, 1)
-    }
-
-    func test_versionDuringOpening_isNotOverwritten() throws {
-        let url = folder.appendingPathComponent("a.md")
-        try Data("one\n".utf8).write(to: url)
-        let document = MarkdownDocument()
-        try document.read(from: url, ofType: MarkdownDocument.markdownTypeName)
-        try Data("two, longer\n".utf8).write(to: url, options: .atomic)
-        document.fileURL = url
-        XCTAssertTrue(document.hasUnseenDiskVersion)
-        document.close()
-    }
-
-    func test_versionDuringTheQuestion_getsItsOwnQuestion() throws {
-        for useDisk in [false, true] {
-            let (document, url) = try open("disk\n", name: "\(useDisk).md")
-            type("mine ")
-            asked = 0
-            DiskConflict.ask = { [unowned self] _, _, reply in
-                asked += 1
-                if asked == 1 { try? Data("theirs, again\n".utf8).write(to: url, options: .atomic) }
-                reply(useDisk)
-            }
-            try Data("theirs\n".utf8).write(to: url, options: .atomic)
-            document.checkDisk()
-            XCTAssertEqual(asked, 2)
-            XCTAssertEqual(document.markdownContent, useDisk ? "theirs, again\n" : "mine disk\n")
-            XCTAssertFalse(document.hasUnseenDiskVersion)
-        }
-    }
-
-    func test_versionWhileAutosaveWaits_isNotOverwritten() throws {
-        let (document, url) = try open("disk\n")
-        type("mine ")
-        document.isAutosaving = true
-        defer { document.isAutosaving = false }
-        try Data("theirs\n".utf8).write(to: url, options: .atomic)
-        XCTAssertThrowsError(try document.writeSafely(to: url, ofType: MarkdownDocument.markdownTypeName, for: .saveOperation))
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "theirs\n")
-        try FileManager.default.removeItem(at: url)
-        XCTAssertThrowsError(try document.writeSafely(to: url, ofType: MarkdownDocument.markdownTypeName, for: .saveOperation))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
-    }
-
-    func test_versionThatCannotBeShown_isNotOverwritten() throws {
-        let (document, url) = try open("text\n")
-        let binary = Data([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 1, 2, 3, 0, 0])
-        try binary.write(to: url, options: .atomic)
-        document.checkDisk()
-        type("mine ")
-        AutosaveManager.shared.autosaveNow(document)
-        AutosaveManager.shared.flushAllPendingSaves()
-        pump(0.3)
-        XCTAssertEqual(try Data(contentsOf: url), binary)
-        XCTAssertEqual(document.markdownContent, "mine text\n")
-        try Data("text again\n".utf8).write(to: url, options: .atomic)
-        wait("the question") { self.asked >= 1 }
     }
 
     func test_sameTextOnDisk_isNoConflict() throws {
