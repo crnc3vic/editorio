@@ -35,6 +35,8 @@ xcodebuild -project Editorio/Editorio.xcodeproj -scheme Editorio \
 cd EditorioCore && cargo test
 ```
 
+[`scripts/vm-tests/`](scripts/vm-tests/README.md) drives the built app in a macOS VM as a user does. Run the rows for the feature you changed, for example `--rows find replace`.
+
 Add or update tests with every behavior change. Bug fixes should come with a test that fails before the fix.
 
 ## Code style
