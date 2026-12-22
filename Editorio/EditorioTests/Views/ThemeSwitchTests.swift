@@ -53,6 +53,19 @@ final class ThemeSwitchTests: XCTestCase {
         super.tearDown()
     }
 
+    // MARK: - The window around the text
+
+    func test_window_isLightOrDarkWithTheTheme() {
+        ThemeManager.shared.applyTheme(descriptorID: "default-dark")
+        let controller = DocumentWindowController()
+        defer { controller.close() }
+        XCTAssertEqual(controller.window?.appearance?.name, .darkAqua)
+        ThemeManager.shared.applyTheme(descriptorID: "default-light")
+        XCTAssertEqual(controller.window?.appearance?.name, .aqua)
+        ThemeManager.shared.applyTheme(descriptorID: "default-dark")
+        XCTAssertEqual(controller.window?.appearance?.name, .darkAqua)
+    }
+
     // MARK: - §6.3 — Failed validation: previous theme stays active
 
     func test_invalidThemeID_doesNotMutateActiveTheme() {

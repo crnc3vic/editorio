@@ -12,9 +12,9 @@ import Cocoa
 /// NSTextView subclass that copies only plain text to the pasteboard.
 /// Used in PreviewViewController to avoid expensive RTF serialization
 /// of the heavily-attributed rendered markdown content.
-/// Also handles link clicks via mouseUp using the custom `.editorioLinkURL`
-/// attribute, avoiding NSTextView's heavy internal `.link` processing.
-class PlainTextCopyTextView: NSTextView {
+/// Clicks, keys and the menu go to `PreviewInteraction`. Links use the custom
+/// `.editorioLinkURL` attribute, avoiding NSTextView's heavy `.link` processing.
+class PlainTextCopyTextView: TopKeepingTextView {
 
     /// Flag to indicate mouse tracking (selection) is in progress.
     /// Scroll handlers check this to skip expensive work during selection.
@@ -35,60 +35,18 @@ class PlainTextCopyTextView: NSTextView {
         // resilient place to detect a click-on-link is right here,
         // bracketed around `super.mouseDown`.
         let clickPoint = convert(event.locationInWindow, from: nil)
-        let preSelection = selectedRanges.first as? NSRange ?? NSRange(location: 0, length: 0)
 
         PlainTextCopyTextView.isTrackingSelection = true
-        super.mouseDown(with: event)  // NSTextView tracking loop — blocks until mouseUp
+        // NSTextView's tracking loop: blocks until mouseUp.
+        let isClick = wasPlainClick(event) { super.mouseDown(with: event) }
         PlainTextCopyTextView.isTrackingSelection = false
 
-        // Decide whether this gesture was a click (open link) or a
-        // drag-selection (don't open link). Compare the selection
-        // length AFTER super.mouseDown to the selection length BEFORE
-        // — if the user dragged a multi-character selection, the
-        // post-length will be > 1 and != preSelection.
-        let postSelection = selectedRanges.first as? NSRange ?? NSRange(location: 0, length: 0)
-        let userDragged = postSelection.length > 1
-            && (postSelection.location != preSelection.location
-                || postSelection.length != preSelection.length)
-
-        if !userDragged {
-            handleClick(at: clickPoint)
-        }
+        if isClick { previewInteraction?.previewClicked(at: clickPoint, in: self) }
 
         let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
         #if DEBUG
         NSLog("[SELECTION-PRV] delay: %.1fms, mouseDown→mouseUp: %.1fms", deliveryDelay, elapsed)
         #endif
-    }
-
-    /// Look up the custom `.editorioLinkURL` attribute at the click
-    /// location and, if present, fire the link-click callback. Called
-    /// from `mouseDown` AFTER `super.mouseDown`'s tracking loop
-    /// returns (i.e. after mouseUp), since NSTextView consumes the
-    /// terminating mouseUp event without redispatching it through the
-    /// responder chain. Robust against the trailing-edge case where
-    /// `characterIndexForInsertion(at:)` returns the index immediately
-    /// past the link's last character.
-    private func handleClick(at point: NSPoint) {
-        guard let storage = textStorage else { return }
-        let charIndex = characterIndexForInsertion(at: point)
-        guard charIndex >= 0 else { return }
-
-        var linkURL: String? = nil
-        if charIndex < storage.length {
-            linkURL = storage.attribute(.editorioLinkURL, at: charIndex, effectiveRange: nil) as? String
-        }
-        if linkURL == nil, charIndex > 0, charIndex <= storage.length {
-            linkURL = storage.attribute(.editorioLinkURL, at: charIndex - 1, effectiveRange: nil) as? String
-        }
-
-        if let linkURL = linkURL {
-            PerfLogger.action("link_click", [
-                "url": linkURL,
-                "char_index": "\(charIndex)"
-            ])
-            onLinkClick?(linkURL)
-        }
     }
 
     /// Accept the first mouse click into a non-key window so the click is
@@ -117,8 +75,9 @@ class PlainTextCopyTextView: NSTextView {
         // Do NOT call super.
     }
 
-    /// Callback for link clicks. Set by PreviewViewController.
-    var onLinkClick: ((String) -> Void)?
+    override func keyDown(with event: NSEvent) {
+        if previewInteraction?.previewTyped(event) != true { super.keyDown(with: event) }
+    }
 
     override func copy(_ sender: Any?) {
         guard let selectedRange = selectedRanges.first as? NSRange,
@@ -128,10 +87,8 @@ class PlainTextCopyTextView: NSTextView {
             return
         }
 
-        let plainText = (textStorage.string as NSString).substring(with: selectedRange)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(plainText, forType: .string)
+        if previewInteraction?.previewCopy(from: self) == true { return }
+        NSPasteboard.general.setPlainText((textStorage.string as NSString).substring(with: selectedRange))
     }
     
     // Prevent the macOS Services infrastructure from triggering expensive
@@ -161,35 +118,13 @@ class PlainTextCopyTextView: NSTextView {
         return true
     }
 
-    // MARK: - Link Click Handling via mouseDown
-
-    /// NOTE: NSTextView's `super.mouseDown` runs an internal tracking
-    /// loop that consumes the terminating mouseUp event without
-    /// redispatching it through the responder chain. As a result this
-    /// `mouseUp(with:)` override is effectively NEVER invoked by
-    /// AppKit for clicks on this view — link-click handling is done
-    /// from `mouseDown` (after the tracking loop returns). This
-    /// override is kept only as a defensive fallback for the rare
-    /// AppKit code path that does dispatch mouseUp directly (e.g.
-    /// some accessibility scenarios).
-    override func mouseUp(with event: NSEvent) {
-        super.mouseUp(with: event)
-        let point = convert(event.locationInWindow, from: nil)
-        handleClick(at: point)
-    }
-
     override func resetCursorRects() {
-        // Do NOT call super. Prevents NSTextView from adding I-beam cursor rects
-        // that override floating controls like the ViewModeToggle.
-        // The preview is read-only; arrow cursor is appropriate.
-        addCursorRect(bounds, cursor: .arrow)
+        // The text can be selected. Over a link the pointer changes in `PreviewHover`.
+        addCursorRect(bounds, cursor: .iBeam)
     }
     
     override func cursorUpdate(with event: NSEvent) {
-        // Do NOT call super — prevents NSTextView from setting I-beam
-        // through its internal tracking area mechanism.
-        // The preview is read-only; arrow cursor is appropriate.
-        NSCursor.arrow.set()
+        // Do NOT call super: `PreviewHover` sets the pointer.
     }
     
     override func updateTrackingAreas() {
@@ -220,26 +155,8 @@ class PlainTextCopyTextView: NSTextView {
 
     // MARK: - Context Menu (Right-Click)
 
-    /// Provide a context menu with Copy when text is selected.
-    /// NSTextView's default context menu for non-editable views can be
-    /// empty or missing Copy depending on responder chain state. This
-    /// override guarantees a working right-click → Copy flow.
     override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = NSMenu()
-
-        let selectedRange = selectedRanges.first as? NSRange ?? NSRange(location: 0, length: 0)
-        let hasSelection = selectedRange.length > 0
-
-        let copyItem = NSMenuItem(title: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
-        copyItem.target = self
-        copyItem.isEnabled = hasSelection
-        menu.addItem(copyItem)
-
-        let selectAllItem = NSMenuItem(title: "Select All", action: #selector(selectAll(_:)), keyEquivalent: "")
-        selectAllItem.target = self
-        menu.addItem(selectAllItem)
-
-        return menu
+        previewInteraction?.previewMenu(for: event, in: self) ?? super.menu(for: event)
     }
 }
 
@@ -285,7 +202,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     private var displayedContentHash: Int = 0
     
     /// Cached unzoomed content for efficient zoom changes.
-    private var unzoomedContent: NSAttributedString?
+    private(set) var unzoomedContent: NSAttributedString?
     
     /// Throttle timer for scroll notifications.
     private var scrollThrottleTimer: Timer?
@@ -294,6 +211,9 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     /// Flag to track if we have pending scroll updates.
     private var hasPendingScrollUpdate = false
     var settledImageSignature = 0  // PreviewViewController+InlineImages
+    /// The reader clicked a place in the text that is shown now: typing goes there.
+    var hasChosenPlace = false
+    private(set) lazy var hover = PreviewHover(self)
     
     /// Guard against re-entrant minimap pushes during layout operations.
     private var isPushingToMinimap = false
@@ -315,6 +235,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         setupScrollView()
         setupTextView()
         ImageFolderAccessBar.install(in: view); PreviewImageWidthTracker.install(in: view)  // board #68 images
+        hover.install()
     }
     
     override func viewDidLoad() {
@@ -347,6 +268,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     
     override func viewDidLayout() {
         super.viewDidLayout()
+        updateMargins()
         
         // When the view hierarchy completes layout, re-push minimap content
         // if the container width changed. This replaces the removed
@@ -456,12 +378,11 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         textView.isContinuousSpellCheckingEnabled = false
         
         // Disable all link-related processing in NSTextView.
-        // Links are handled via custom `.editorioLinkURL` attribute + mouseUp override.
+        // Links are handled via custom `.editorioLinkURL` attribute.
         textView.isAutomaticLinkDetectionEnabled = false
         textView.linkTextAttributes = [:]  // Prevent any link styling computation
         
-        // Text container insets (minimal padding for readability)
-        textView.textContainerInset = NSSize(width: 16, height: 20)
+        textView.textContainerInset = NSSize(width: ReadingWidth.margin, height: ReadingWidth.topMargin)
         
         // Make text view resize with scroll view
         textView.minSize = NSSize(width: 0, height: 0)
@@ -470,10 +391,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         
-        // Wire link click handler
-        copyTextView.onLinkClick = { [weak self] urlString in
-            self?.handleLinkClick(urlString)
-        }
+        textView.delegate = self  // PreviewViewController+Interaction
         
         scrollView.documentView = textView
     }
@@ -577,12 +495,12 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         let contentHash = attributedString.string.hashValue
         let recolour = PreviewRecolour.take(attributedString)  // same text in a new theme
         guard recolour || redisplaysImages(attributedString) || contentHash != displayedContentHash else {
-            // Even if content hasn't changed, ensure padding is correct
-            // (can be lost during view switching)
-            textView.textContainerInset = NSSize(width: 16, height: 20)
+            updateMargins()
             return
         }
         displayedContentHash = contentHash
+        hasChosenPlace = false
+        hover.contentDidChange()
 
         // Trim trailing newlines/whitespace from the rendered output.
         // The renderer inserts \n\n between block elements; the last
@@ -613,8 +531,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         textView.textStorage?.endEditing()
         settleImageLayout(in: zoomedContent)
         
-        // Re-apply text container inset after content replacement.
-        textView.textContainerInset = NSSize(width: 16, height: 20)
+        updateMargins()
         
         // Push content to minimap with current dimensions.
         DispatchQueue.main.async { [weak self] in
@@ -644,6 +561,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
             let tv = sv.documentView as! EditorTextView
             tv.isEditable = false
             tv.isSelectable = true
+            tv.delegate = self
             tv.isHorizontallyResizable = false
             tv.showsLineNumbers = false
             tv.highlightSelectedLine = false
@@ -756,6 +674,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         guard clampedZoom != zoomLevel else { return }
         
         zoomLevel = clampedZoom
+        updateMargins()
         
         // Re-apply zoom to cached unzoomed content
         if let unzoomed = unzoomedContent, let large = largePreviewTextView {
@@ -797,8 +716,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     func prepareForDisplay() {
         // Reset content hash to force refresh when view becomes visible again
         displayedContentHash = 0
-        // Re-apply text container inset in case it was lost
-        textView.textContainerInset = NSSize(width: 16, height: 20)
+        updateMargins()
     }
     
     // MARK: - Theme
@@ -831,6 +749,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     // MARK: - Scroll Handling
     
     @objc func scrollViewDidScroll(_ notification: Notification) {
+        hover.hide()
         // Skip minimap updates during text selection drag
         guard !PlainTextCopyTextView.isTrackingSelection else { return }
         
@@ -947,212 +866,4 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
             }
         }
     }
-}
-
-// MARK: - Link Handling
-
-extension PreviewViewController {
-    
-    // MARK: - Security Constants
-    
-    /// URL schemes allowed for external navigation from markdown links.
-    private static let allowedExternalSchemes: Set<String> = ["http", "https", "mailto"]
-    
-    /// Explicitly blocked URL schemes that must never be opened.
-    private static let blockedSchemes: Set<String> = ["javascript", "data", "vbscript"]
-    
-    /// File extensions considered safe for opening from markdown links.
-    private static let safeFileExtensions: Set<String> = [
-        "md", "markdown", "mdown", "mkd", "txt",
-        "pdf", "png", "jpg", "jpeg", "gif", "svg", "webp"
-    ]
-
-    /// Handles a link click from the custom `.editorioLinkURL` attribute.
-    /// - Parameter urlString: The URL string from the attribute value.
-    fileprivate func handleLinkClick(_ urlString: String) {
-        // Try to create a URL
-        if let url = URL(string: urlString) {
-            handleLinkURL(url)
-            return
-        }
-        
-        // Check if it's an anchor link
-        if urlString.hasPrefix("#") {
-            let anchor = String(urlString.dropFirst())
-            scrollToAnchor(anchor)
-            return
-        }
-        
-        // Try to resolve relative path
-        if let documentURL = view.window?.windowController?.document?.fileURL {
-            if let baseURL = documentURL {
-                let resolvedURL = baseURL.deletingLastPathComponent().appendingPathComponent(urlString)
-                handleLocalFileLink(resolvedURL)
-            }
-        }
-    }
-
-    private func handleLinkURL(_ url: URL) {
-        let scheme = url.scheme?.lowercased() ?? ""
-        
-        // Explicitly block dangerous schemes
-        if Self.blockedSchemes.contains(scheme) {
-            return
-        }
-        
-        // External URLs (http, https, mailto) — confirm before opening
-        if Self.allowedExternalSchemes.contains(scheme) {
-            confirmAndOpenExternalURL(url)
-            return
-        }
-        
-        // File URLs — handle with path traversal protection
-        if url.isFileURL || scheme == "file" {
-            handleLocalFileLink(url)
-            return
-        }
-        
-        // Anchor links
-        if url.absoluteString.hasPrefix("#") {
-            let anchor = String(url.absoluteString.dropFirst())
-            scrollToAnchor(anchor)
-            return
-        }
-        
-        // No scheme — treat as relative path
-        if scheme.isEmpty {
-            if let documentURL = view.window?.windowController?.document?.fileURL {
-                if let baseURL = documentURL {
-                    let resolvedURL = baseURL.deletingLastPathComponent().appendingPathComponent(url.path)
-                    handleLocalFileLink(resolvedURL)
-                }
-            }
-            return
-        }
-        
-        // Unknown scheme — silently ignore for security
-    }
-    
-    /// Shows a confirmation dialog before opening an external URL.
-    private func confirmAndOpenExternalURL(_ url: URL) {
-        // Hermetic-test guard: never present a blocking modal under XCTest.
-        guard !AppEnvironment.isRunningTests else { return }
-        // Perf-harness guard: AppleScript scenarios cannot dismiss a modal
-        // NSAlert without losing focus on the target window, which kills
-        // subsequent automation. The harness logs `link_click` via
-        // PerfLogger (in `PlainTextCopyTextView.mouseUp`) which is enough
-        // to prove the click was delivered to the view; we don't actually
-        // need the browser to launch during a test run.
-        guard !AppEnvironment.isRunningPerfHarness else { return }
-
-        let alert = NSAlert()
-        alert.messageText = "Open External Link?"
-        alert.informativeText = "This will open in your default browser:\n\(url.absoluteString)"
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "Open")
-        alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn {
-            NSWorkspace.shared.open(url)
-        }
-    }
-    
-    private func handleLocalFileLink(_ url: URL) {
-        // Resolve symlinks and canonicalize the path for security
-        let resolvedURL = url.standardizedFileURL.resolvingSymlinksInPath()
-        
-        // Verify the file stays within the document's directory (path traversal protection)
-        if let documentURL = view.window?.windowController?.document?.fileURL,
-           let baseURL = documentURL {
-            let documentDir = baseURL.deletingLastPathComponent()
-                .standardizedFileURL.resolvingSymlinksInPath()
-            
-            if !resolvedURL.path.hasPrefix(documentDir.path) {
-                showPathEscapeAlert(resolvedURL)
-                return
-            }
-        }
-        
-        // Check if file exists (after resolving symlinks)
-        guard FileManager.default.fileExists(atPath: resolvedURL.path) else {
-            showFileNotFoundAlert(resolvedURL)
-            return
-        }
-        
-        // Verify the file extension is safe
-        let ext = resolvedURL.pathExtension.lowercased()
-        guard Self.safeFileExtensions.contains(ext) else {
-            showUnsafeExtensionAlert(resolvedURL)
-            return
-        }
-        
-        // Markdown files: open in Editorio
-        if ["md", "markdown", "mdown", "mkd"].contains(ext) {
-            NSDocumentController.shared.openDocument(
-                withContentsOf: resolvedURL,
-                display: true
-            ) { _, _, error in
-                if let error = error {
-                    NSApp.presentError(error)
-                }
-            }
-        } else {
-            // Safe non-markdown files: open with default app
-            NSWorkspace.shared.open(resolvedURL)
-        }
-    }
-    
-    private func scrollToAnchor(_ anchor: String) {
-        // Find heading with matching anchor link using custom attribute
-        guard let storage = textView.textStorage else { return }
-        
-        storage.enumerateAttribute(.editorioLinkURL, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
-            if let linkString = value as? String,
-               linkString.hasPrefix("#"),
-               linkString.dropFirst().lowercased() == anchor.lowercased() {
-                // Found the anchor, scroll to it
-                let glyphRange = textView.layoutManager?.glyphRange(forCharacterRange: range, actualCharacterRange: nil) ?? range
-                let rect = textView.layoutManager?.boundingRect(forGlyphRange: glyphRange, in: textView.textContainer!) ?? .zero
-                textView.scroll(NSPoint(x: 0, y: rect.origin.y - 20))
-                stop.pointee = true
-            }
-        }
-    }
-    
-    private func showFileNotFoundAlert(_ url: URL) {
-        guard !AppEnvironment.isRunningTests else { return }
-        let alert = NSAlert()
-        alert.messageText = "File Not Found"
-        alert.informativeText = "The file '\(url.lastPathComponent)' could not be found."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
-    }
-    
-    private func showPathEscapeAlert(_ url: URL) {
-        guard !AppEnvironment.isRunningTests else { return }
-        let alert = NSAlert()
-        alert.messageText = "Link Blocked"
-        alert.informativeText = "This link points outside the document's directory and cannot be opened for security reasons."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
-    }
-    
-    private func showUnsafeExtensionAlert(_ url: URL) {
-        guard !AppEnvironment.isRunningTests else { return }
-        let alert = NSAlert()
-        alert.messageText = "File Type Not Allowed"
-        alert.informativeText = "Opening '\(url.lastPathComponent)' is not allowed. Only markdown, text, image, and PDF files can be opened from links."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
-    }
-}
-
-// MARK: - NSTextViewDelegate
-
-extension PreviewViewController: NSTextViewDelegate {
-    // NOTE: textView(_:clickedOnLink:at:) is no longer needed because
-    // links use custom `.editorioLinkURL` attribute instead of `.link`.
-    // Link clicks are handled via PlainTextCopyTextView.mouseUp override.
 }

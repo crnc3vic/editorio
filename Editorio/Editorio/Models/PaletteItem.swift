@@ -15,6 +15,8 @@ struct PaletteItem: Equatable {
     let title: String
     let subtitle: String?
     /// Optional action invoked when the user selects this row.
+    /// The part of the title that is what the person searched for.
+    var highlight: NSRange?
     let action: (() -> Void)?
 
     /// Custom equality that ignores `action` (closures are not Equatable).

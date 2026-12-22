@@ -83,7 +83,9 @@ class ContentContainerViewController: NSViewController {
     /// `configure(for:)` is called by the window controller to set the actual kind.
     private(set) var documentKind: DocumentKind = .markdown
     
-    private(set) var isShowingSource = false
+    private(set) var isShowingSource = false {
+        didSet { if isShowingSource != oldValue { sidebarViewController?.outlineNeedsUpdate() } }
+    }
     private(set) var isShowingMinimap = true  // Minimap visible by default
     private(set) var isShowingSidebar = false // Sidebar hidden by default; toggled via ⌘B / ⌘\
 
@@ -154,7 +156,9 @@ class ContentContainerViewController: NSViewController {
     /// See `Views/Components/SplitScrollSyncController.swift`.
     private var splitScrollSync: SplitScrollSyncController?
     /// Heading anchors for the current render; the ⌘U carry maps through them.
-    private var toggleScrollAnchors: SplitAnchorMap?
+    private(set) var toggleScrollAnchors: SplitAnchorMap?
+    /// The switch that runs now was started by typing in the preview: the caret decides where it scrolls.
+    var startsEditingFromPreview = false
 
     /// True while `applyDocument(_:)` is force-exiting split because the
     /// newly activated document cannot show a preview. Suppresses the
@@ -587,6 +591,7 @@ class ContentContainerViewController: NSViewController {
             ctx.allowsImplicitAnimation = true
             view.layoutSubtreeIfNeeded()
         }
+        sidebarViewController?.sidebarDidBecomeVisible(isShowingSidebar)
         // Persist only the user's preferred WIDTH. Visibility is
         // intentionally *not* persisted (2026-05-21): the sidebar must
         // start hidden every launch and only appear when the user opts
@@ -596,25 +601,6 @@ class ContentContainerViewController: NSViewController {
             s.sidebarVisible = nil
             s.sidebarWidth = Double(self.sidebarPreferredWidth)
         }
-    }
-    
-    /// Sets the sidebar root directory (typically the parent directory of the
-    /// currently opened document). Ensures security-scoped access before
-    /// enumerating the directory contents.
-    ///
-    /// - Parameters:
-    ///   - url: Parent folder of the active document, or `nil` for
-    ///     untitled documents.
-    ///   - revealing: When non-nil, scrolls the sidebar to and
-    ///     selects the row matching this URL after the reload. Used
-    ///     when opening a file from a densely populated folder so
-    ///     the active file is visible without manual scrolling
-    ///     (2026-05-22 fix — see `SidebarViewController.setRoot`).
-    func setSidebarRoot(_ url: URL?, revealing fileURL: URL? = nil) {
-        if let url = url {
-            SecurityScopedBookmarkManager.shared.accessDirectory(url)
-        }
-        sidebarViewController?.setRoot(url, revealing: fileURL)
     }
     
     // MARK: - Document Kind Configuration
@@ -830,7 +816,7 @@ class ContentContainerViewController: NSViewController {
             isMemoryMapped: document.isMemoryMappedMode,
             previewDisabledForSize: document.markdownPreviewDisabledForSize))
         sourceViewController?.highlightLanguage = document.documentKind.highlightLanguage
-        setSidebarRoot(document.fileURL?.deletingLastPathComponent(), revealing: document.fileURL)
+        sidebarFollowsDocument(document.fileURL)
 
         // Reset the content hash so the swap proceeds even when the
         // new document's content matches the previous tab's by
@@ -1079,8 +1065,7 @@ class ContentContainerViewController: NSViewController {
         // blink.
         //
         // Guard rails:
-        //   • Only when source mode is visible — preview mode is
-        //     read-only, focus there would be wrong.
+        //   • The preview, when it is visible, gets the focus instead.
         //   • Skip when the find bar is open so its search field
         //     keeps focus.
         //   • Skip when a sheet is presented (Save panel, etc.).
@@ -1091,6 +1076,11 @@ class ContentContainerViewController: NSViewController {
         if isShowingSource {
             DispatchQueue.main.async { [weak self] in
                 self?.focusActiveSourceEditorIfAppropriate()
+            }
+        } else {
+            // Space, the arrows and Page Down scroll at once, without a click first.
+            DispatchQueue.main.async { [weak self] in
+                if let self, !self.isShowingSource, self.findBar == nil { self.focusPreviewScrollTarget() }
             }
         }
     }
@@ -1196,7 +1186,6 @@ class ContentContainerViewController: NSViewController {
     /// `scrollPageDown:` and friends.
     private func focusPreviewScrollTarget() {
         guard let window = view.window,
-              window.isKeyWindow,
               window.attachedSheet == nil,
               let pane = SplitPane.preview(of: previewViewController) else { return }
         makeFirstResponderIfNeeded(pane.documentView, in: window)
@@ -1683,7 +1672,9 @@ class ContentContainerViewController: NSViewController {
         // all, so ⌘U always dropped the reader at whatever fraction the
         // incoming pane happened to hold from its last visit — measured by the
         // audit as a preview frozen at 68.1% regardless of source position.
-        let carriedScrollAnchor = isSplitView ? nil : ExclusiveToggleScroll.outgoingAnchor(
+        let startsEditing = startsEditingFromPreview
+        startsEditingFromPreview = false
+        let carriedScrollAnchor = isSplitView || startsEditing ? nil : ExclusiveToggleScroll.outgoingAnchor(
             enteringSource: toSource, source: sourceViewController, preview: previewViewController)
         
         syncScrollersWithMinimap()
@@ -2108,37 +2099,6 @@ class ContentContainerViewController: NSViewController {
         }
     }
 
-    /// Pushes a raw-markdown attributed string into the preview pane
-    /// as a placeholder while the async parse is in flight. Guarantees
-    /// the preview is never visibly empty for any document size on any
-    /// path (invariant I2). Called from `applyDocument` (when the document
-    /// opens with Preview default and `renderedContent` is nil) and
-    /// from `performViewSwitch(toSource: false)` (when the user clicks
-    /// Preview before the parse has completed).
-    ///
-    /// The placeholder is replaced by the rendered attributed string
-    /// on the next `.documentContentDidChange` notification.
-    /// DEPRECATED (2026-08-24 → no replacement needed; ledger D-026).
-    /// Zero callers — it is `private`, and its only occurrence in the repo is
-    /// this declaration, so nothing outside can reach it either. Invariant I2
-    /// ("the preview pane must never be visibly empty") is now upheld by the
-    /// loading-indicator branch in `performViewSwitch` and by
-    /// `PreviewPlaceholders`. Not deleted here because removal belongs in its
-    /// own change with the runtime evidence, per CONTRIBUTING.md §7.
-    private func pushRawMarkdownPlaceholder(_ rawMarkdown: String) {
-        let theme = ThemeManager.shared.currentTheme
-        let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-        let placeholder = NSAttributedString(
-            string: rawMarkdown,
-            attributes: [
-                .font: font,
-                .foregroundColor: theme.textColor
-            ]
-        )
-        previewViewController?.resetContentHash()
-        previewViewController?.displayContent(placeholder)
-    }
-    
     // MARK: - Find Bar
     
     /// Shows the custom find bar. Idempotent — returns the existing bar
@@ -2433,15 +2393,6 @@ extension ContentContainerViewController: SourceViewControllerDelegate {
         // keyboard navigation left a stale number on screen indefinitely.
         let position = controller.caretLineColumn
         statusBar?.updateLineNumber(position.line)
-    }
-}
-
-// MARK: - SidebarViewControllerDelegate
-
-extension ContentContainerViewController: SidebarViewControllerDelegate {
-
-    func sidebar(_ controller: SidebarViewController, didOpenFileAt url: URL) {
-        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
     }
 }
 

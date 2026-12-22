@@ -139,6 +139,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // --- Start autosave + crash recovery managers ---
         AutosaveManager.shared.start()
         CrashRecoveryManager.shared.start()
+        PluginEvents.shared.start()
         
         // Updates are handled by the Mac App Store — no custom update checker needed.
         
@@ -160,21 +161,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // that have corresponding menu items — the event monitor can conflict with
         // macOS's native tab handling and the menu item's own key equivalent.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.modifierFlags.contains(.command) else { return event }
-            
-            if event.charactersIgnoringModifiers == "s" {
-                if event.modifierFlags.contains(.shift) {
-                    // ⇧⌘S = Save As
-                    self?.showSaveAsPanel()
-                    return nil // Consume the event
-                } else {
-                    // ⌘S = Save
-                    self?.handleSave()
-                    return nil
-                }
+            switch FormatMenuController.saveShortcut(event) {
+            case .save?: self?.handleSave()
+            case .saveAs?: self?.showSaveAsPanel()
+            case nil: return event
             }
-            
-            return event
+            return nil // Consume the event
         }
         
         // Activate the app (required for programmatic apps without a nib)
@@ -251,7 +243,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // unless the opt-in setting reopens the last session instead (ticket
         // 437). AppKit asks this only for a launch or reopen WITHOUT files, so a
         // Finder open never restores anything (D-076).
-        return !LaunchSessionRestore.shared.claimBareLaunch()
+        return !LaunchSessionRestore.shared.claimBareLaunch() && !GuideDocument.welcomeOnce()
     }
     
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -323,6 +315,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ sender: NSApplication, openFile filename: String) -> Bool {
         LaunchSessionRestore.shared.noteUserOpen()
         let url = URL(fileURLWithPath: filename)
+        if DocumentWindowController.isFolder(url) {
+            DocumentWindowController.openFolderInFront(url)
+            return true
+        }
         // Store bookmark for the parent directory so the sidebar can
         // enumerate it without TCC prompts on subsequent launches.
         SecurityScopedBookmarkManager.shared.storeBookmark(for: url.deletingLastPathComponent())
@@ -338,6 +334,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         var urls: [URL] = []
         for filename in filenames {
             let url = URL(fileURLWithPath: filename)
+            if DocumentWindowController.isFolder(url) {
+                DocumentWindowController.openFolderInFront(url)
+                continue
+            }
             let parentDir = url.deletingLastPathComponent()
             if bookmarkedDirs.insert(parentDir.path).inserted {
                 SecurityScopedBookmarkManager.shared.storeBookmark(for: parentDir)

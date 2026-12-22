@@ -55,7 +55,7 @@ extension AppDelegate {
     /// Images the sandbox cannot read yet were silently left out of the PDF
     /// and the print (VM sweep 2026-10-27: 2 of 6 images). Ask for the
     /// folder first; the user can also go on without them.
-    private func withImageAccess(_ doc: MarkdownDocument, verb: String, then run: @escaping () -> Void) {
+    func withImageAccess(_ doc: MarkdownDocument, verb: String, then run: @escaping () -> Void) {
         guard let folder = ImageFolderAccessBar.blockedFolder(for: doc), let window = NSApp.keyWindow else { return run() }
         let alert = NSAlert()
         alert.messageText = "Some images can’t be included yet."

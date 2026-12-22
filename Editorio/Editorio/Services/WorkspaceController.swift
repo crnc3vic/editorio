@@ -80,6 +80,8 @@ final class WorkspaceController {
             }
             return
         }
+        // An empty file is there to be written: it opens in the editor, not in an empty preview.
+        if doc.preferredDisplayMode == nil, doc.markdownContent.isEmpty { doc.preferredDisplayMode = .source }
         documents.append(doc)
         if activate {
             let prev = activeDocument

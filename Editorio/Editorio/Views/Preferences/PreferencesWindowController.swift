@@ -111,6 +111,12 @@ class PreferencesWindowController: NSWindowController {
                                    accessibilityDescription: "General")
         tabViewController.addTabViewItem(generalTab)
         
+        let pluginsTab = NSTabViewItem(viewController: PluginsTabViewController())
+        pluginsTab.label = "Plugins"
+        pluginsTab.image = NSImage(systemSymbolName: "puzzlepiece.extension.fill",
+                                   accessibilityDescription: "Plugins")
+        tabViewController.addTabViewItem(pluginsTab)
+
         window?.contentViewController = tabViewController
     }
 }

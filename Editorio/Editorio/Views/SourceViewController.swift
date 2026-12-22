@@ -244,7 +244,7 @@ final class FastClipView: NSClipView {
 /// Visibility is `internal` (no explicit modifier) so `@testable import` can
 /// access it from XCTest targets — this is required for the
 /// `CurrentLineHighlightTests` acceptance suite (spec §17).
-class PlainTextPasteTextView: NSTextView {
+class PlainTextPasteTextView: PaneWideTextView {
     /// Flag to indicate mouse tracking (selection) is in progress.
     /// Scroll handlers check this to skip expensive work during selection.
     static var isTrackingSelection = false
@@ -570,8 +570,8 @@ class PlainTextPasteTextView: NSTextView {
         // Insert via insertText — this correctly positions the caret
         // after the full insertion, handles undo registration, and
         // doesn't confuse AppKit's length tracking.
-        let sel = selectedRange()
-        insertText(fixedStr, replacementRange: sel)
+        if pasteAsLink(fixedStr) { return }
+        insertText(fixedStr, replacementRange: selectedRange())
     }
 
     /// **Removed:** `pasteAsPlainText(_:)` is no longer the live paste
@@ -587,10 +587,8 @@ class PlainTextPasteTextView: NSTextView {
             super.copy(sender)
             return
         }
-        let plainText = (textStorage.string as NSString).substring(with: selectedRange)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(plainText, forType: .string)
+        if previewInteraction?.previewCopy(from: self) == true { return }
+        NSPasteboard.general.setPlainText((textStorage.string as NSString).substring(with: selectedRange))
     }
 
     // Prevent the macOS Services infrastructure from triggering expensive

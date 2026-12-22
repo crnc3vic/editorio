@@ -1,0 +1,32 @@
+/* Editorio Theme: Velvet Light */
+/* Author: Editorio (palette based on Catppuccin) */
+/* Version: 1.0 */
+/* Appearance: light */
+/* Pair: velvet-dark */
+
+:root {
+    /* ── Core Document Colors ── */
+    --bn-background: #EFF1F5;
+    --bn-text: #4C4F69;
+    --bn-heading: #8337E7;
+    --bn-link: #1C5FE5;
+    --bn-code-bg: #E6E9EF;
+    --bn-code-text: #CB0E37;
+    --bn-blockquote: #64677D;
+    --bn-separator: #BCC0CC;
+
+    /* ── UI Chrome Colors ── */
+    --bn-selection-bg: #1C5FE54D;
+    --bn-toolbar-bg: #EFF1F5;
+    --bn-sidebar-bg: #E6E9EF;
+    --bn-minimap-bg: #EFF1F5E6;
+    --bn-line-number-color: #878A9C;
+
+    /* ── Syntax Highlighting ── */
+    --bn-syntax-keyword: #8337E7;
+    --bn-syntax-string: #2E761D;
+    --bn-syntax-comment: #646778;
+    --bn-syntax-function: #1C5FE5;
+    --bn-syntax-type: #915B10;
+    --bn-syntax-number: #B14300;
+}

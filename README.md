@@ -44,12 +44,16 @@ It is built with AppKit and a Rust core, so it starts instantly, scrolls smoothl
 ## Features
 
 - **Markdown first:** rendered preview by default, source with `⌘U`, or both side by side with synced scrolling
-- **GitHub Flavored Markdown:** tables, task lists, footnotes, code blocks and images
+- **Write from the preview:** click a word and type, and the source opens at that place. Tick tasks and follow links right there
+- **GitHub Flavored Markdown:** tables, task lists, alerts, front matter, HTML, code blocks and images
+- **Format as you type:** bold, headings, lists and links from the Format menu. Paste an address over a word to link it
+- **Plugins:** three come with the app, and you [write your own](Editorio/Editorio/Resources/Guides/PluginGuide.md) in a few lines of Lua. They run in a sandbox inside the Rust core
+- **Folders:** open one and get its files, Quick Open, live search in all files and an outline of the document
+- **Take it along:** copy with formatting, export as one HTML page or as PDF
 - **Code editing:** syntax highlighting, line numbers, comment toggling, bracket pairing, select next occurrence
 - **Huge files:** a memory-mapped editor and Rust core open multi-hundred-megabyte files without freezing
-- **Navigation:** minimap, tabs, folder sidebar, Quick Open, command palette, folder search, Go to Line
-- **Themes:** light and dark, plus Nord, Dracula, Solarized, Gruvbox, One Dark, Monokai and GitHub Light
-- **Never lose work:** autosave, session restore and crash recovery
+- **Themes:** light and dark, plus Velvet, Nord, Dracula, Solarized, Gruvbox, One Dark, Monokai and GitHub Light
+- **Never lose work:** autosave, session restore and crash recovery. Changes by other apps show up at once
 - **Private by design:** no account, no tracking, no analytics
 
 See all [screenshots](docs/SCREENSHOTS.md).
@@ -82,12 +86,15 @@ Prefer to build it yourself? See [Build from source](#build-from-source).
 | Action | Shortcut | | Action | Shortcut |
 | --- | --- | --- | --- | --- |
 | Toggle preview and source | `⌘U` | | Quick Open | `⌘P` |
-| New tab | `⌘T` | | Command palette | `⇧⌘P` |
+| Side by side | `⌘\` | | Command palette | `⇧⌘P` |
+| New tab | `⌘T` | | Open folder | `⌃⌘O` |
 | Find | `⌘F` | | Search in folder | `⇧⌘F` |
 | Find and replace | `⌥⌘F` | | Go to line | `⌃G` |
-| Toggle sidebar | `⌘B` | | Distraction-free mode | `⇧⌘D` |
-| Toggle comment | `⌘/` | | Export PDF | `⇧⌘E` |
+| Toggle sidebar | `⌃⌘S` | | Distraction-free mode | `⇧⌘D` |
+| Bold, italic, link | `⌘B` `⌘I` `⌘K` | | Toggle comment | `⌘/` |
 | Select next occurrence | `⌘D` | | Zoom in, out, reset | `⌘+` `⌘-` `⌘0` |
+
+[All shortcuts](Editorio/Editorio/Resources/Guides/Shortcuts.md)
 
 ## Build from source
 

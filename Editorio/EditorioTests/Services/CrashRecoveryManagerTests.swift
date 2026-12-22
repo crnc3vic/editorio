@@ -189,6 +189,21 @@ final class CrashRecoveryManagerTests: XCTestCase {
         XCTAssertEqual(snapshotCount(), 0, "D-085: a closed document must never be re-snapshotted")
     }
 
+    /// After a crash the restored text stood behind an empty Untitled, and had no
+    /// recovery file until the next tick of the timer.
+    func test_restore_showsTheFirstText_andKeepsItSafe() throws {
+        let workspace = WorkspaceController()
+        workspace.open(MarkdownDocument())
+        let entries = ["first", "second"].map {
+            RecoveryEntry(documentURL: nil, content: $0, timestamp: Date(), encoding: "utf-8", recoveryFileID: nil)
+        }
+        CrashRecoveryManager.shared.restoreAll(entries, in: workspace)
+        docs += workspace.documents
+        XCTAssertEqual(workspace.documents.map(\.markdownContent), ["", "first", "second"])
+        XCTAssertEqual(workspace.activeDocument?.markdownContent, "first")
+        XCTAssertEqual(snapshotCount(), 2, "a second crash must not lose the text")
+    }
+
     func test_openDocument_stillSnapshots_andDiscardAllResetsTheClosedSet() {
         let closed = dirtyDoc()
         closed.close()
@@ -231,7 +246,7 @@ final class CrashRecoveryManagerTests: XCTestCase {
         docs.append(doc)
 
         doc.applyReplaceAll("originalZZ")  // autosave wrote this…
-        try "originalZZ".write(to: url, atomically: true, encoding: .utf8)
+        try doc.write(to: url, ofType: MarkdownDocument.markdownTypeName)
         AutosaveManager.shared.recordSavedState(doc)
         doc.applyReplaceAll("original")    // …then ⌘Z brought the counter back to zero
         doc.updateChangeCount(.changeCleared)
@@ -258,7 +273,7 @@ final class CrashRecoveryManagerTests: XCTestCase {
         NSDocumentController.shared.addDocument(doc)
         docs.append(doc)
         doc.applyReplaceAll("originalQQ")                       // typed…
-        try "originalQQ".write(to: url, atomically: true, encoding: .utf8)
+        try doc.write(to: url, ofType: MarkdownDocument.markdownTypeName)
         AutosaveManager.shared.recordSavedState(doc)            // …autosaved…
         doc.applyReplaceAll("original")
         doc.updateChangeCount(.changeCleared)                   // …⌘Z back to clean

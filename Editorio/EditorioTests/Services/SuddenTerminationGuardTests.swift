@@ -74,7 +74,7 @@ final class SuddenTerminationGuardTests: XCTestCase {
     /// flush writes this, so ⌘Q must not exit suddenly.
     private func undoPastAutosave(_ doc: MarkdownDocument, url: URL) throws {
         doc.applyReplaceAll("originalZZ")
-        try "originalZZ".write(to: url, atomically: true, encoding: .utf8)
+        try doc.write(to: url, ofType: MarkdownDocument.markdownTypeName)
         AutosaveManager.shared.recordSavedState(doc)
         doc.applyReplaceAll("original")
         doc.updateChangeCount(.changeCleared)

@@ -71,16 +71,20 @@ enum MarkdownHeadingScan {
     /// - Parameter text: raw markdown. Must be a snapshot the caller owns
     ///   — see `FindTarget.contentSnapshot` (D-043) for why a live
     ///   `NSTextStorage.string` must never be scanned off-main.
-    static func headings(in text: NSString) -> [SplitAnchorMap.Candidate] {
+    /// `underlined`: also titles over a line of `=` or `-`. The outline shows them; the split anchors leave them out.
+    static func headings(in text: NSString, underlined: Bool = false) -> [SplitAnchorMap.Candidate] {
         let length = text.length
         var candidates: [SplitAnchorMap.Candidate] = []
-        var lineStart = 0
+        // Settings at the top may hold `# comments`, which are no headings.
+        var lineStart = FrontMatter.length(in: text)
         /// The fence marker character (` or ~) we are currently inside,
         /// plus its run length. CommonMark requires the closing fence to
         /// use the same character and be at least as long, so tracking
         /// both prevents a ```` ``` ```` inside a ```` ~~~ ```` block from
         /// closing it.
         var openFence: (marker: unichar, count: Int)?
+        /// The paragraph line directly above, for `underlined`.
+        var paragraph: NSRange?
 
         while lineStart < length {
             var lineEnd = lineStart
@@ -112,6 +116,18 @@ enum MarkdownHeadingScan {
                 }
             }
 
+            if underlined {
+                let line = NSRange(location: lineStart, length: lineEnd - lineStart)
+                if let title = paragraph, openFence == nil, indent.columns <= 3,
+                   isUnderline(text, from: contentStart, to: lineEnd) {
+                    candidates.append(SplitAnchorMap.Candidate(
+                        offset: title.location, title: text.substring(with: title).trimmingCharacters(in: .whitespacesAndNewlines)))
+                    paragraph = nil
+                } else {
+                    paragraph = openFence == nil && isParagraph(text, from: contentStart, to: lineEnd, columns: indent.columns,
+                                                                goesOn: paragraph != nil) ? line : nil
+                }
+            }
             lineStart = lineEnd + 1
         }
         return candidates
@@ -190,6 +206,26 @@ enum MarkdownHeadingScan {
         while i < titleEnd, isSpace(text.character(at: i)) { i += 1 }
         guard i < titleEnd else { return nil }
         return text.substring(with: NSRange(location: i, length: titleEnd - i))
+    }
+
+    /// `===` or `---`, with spaces behind it at most.
+    private static func isUnderline(_ text: NSString, from start: Int, to end: Int) -> Bool {
+        guard start < end, [0x3D, 0x2D].contains(text.character(at: start)) else { return false }
+        var i = start
+        while i < end, text.character(at: i) == text.character(at: start) { i += 1 }
+        return isBlank(text, from: i, to: end)
+    }
+
+    /// Not blank, and not the start of a heading, quote, list, table, HTML block or fence.
+    private static func isParagraph(_ text: NSString, from start: Int, to end: Int, columns: Int, goesOn: Bool) -> Bool {
+        guard !isBlank(text, from: start, to: end), columns <= 3 || goesOn else { return false }
+        let first = text.character(at: start)
+        if [0x23, 0x3E, 0x7C, 0x3C, 0x60, 0x7E].contains(first), first != 0x23 || isATXHeading(text, from: start, to: end),
+           first != 0x60 && first != 0x7E || fenceRun(text, from: start, to: end) != nil { return false }
+        var i = start
+        if [0x2D, 0x2A, 0x2B].contains(first) { return i + 1 < end && !isSpace(text.character(at: i + 1)) }
+        while i < end, (0x30...0x39).contains(text.character(at: i)) { i += 1 }
+        return !(i > start && i + 1 < end && [0x2E, 0x29].contains(text.character(at: i)) && isSpace(text.character(at: i + 1)))
     }
 
     private static func isSpace(_ c: unichar) -> Bool { c == 0x20 || c == 0x09 || c == 0x0D }

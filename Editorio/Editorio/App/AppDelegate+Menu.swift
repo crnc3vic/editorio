@@ -81,9 +81,10 @@ extension AppDelegate {
         fileMenu.addItem(NSMenuItem(title: "Open…", action: #selector(NSDocumentController.openDocument(_:)), keyEquivalent: "o"))
         
         // Open Recent submenu
+        fileMenu.addResponderItem("Open Folder…", #selector(DocumentWindowController.openFolder(_:)), "o", [.command, .control])
         let openRecentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         let openRecentMenu = NSMenu(title: "Open Recent")
-        openRecentMenu.addItem(NSMenuItem(title: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: ""))
+        openRecentMenu.delegate = RecentFilesMenu.shared
         openRecentItem.submenu = openRecentMenu
         fileMenu.addItem(openRecentItem)
         
@@ -153,6 +154,7 @@ extension AppDelegate {
         let exportPDFItem = fileMenu.addTargetedItem("Export as PDF…", #selector(handleExportPDFMenuClick(_:)),
                                                      "e", target: self)
         exportPDFItem.keyEquivalentModifierMask = [.command, .shift]
+        HTMLExport.shared.install(in: fileMenu)
         let printItem = fileMenu.addTargetedItem("Print…", #selector(handlePrintMenuClick(_:)), "p", target: self)
         printItem.keyEquivalentModifierMask = [.command, .option]
         
@@ -284,6 +286,8 @@ extension AppDelegate {
         selectNextItem.target = nil
         editMenu.addItem(selectNextItem)
         
+        FormatMenuController.shared.install(in: mainMenu)
+
         // View menu (will be populated by setupViewMenu)
         let viewMenuItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
         mainMenu.addItem(viewMenuItem)
@@ -291,6 +295,10 @@ extension AppDelegate {
         viewMenuItem.submenu = viewMenu
         
         // Window menu
+        let pluginsMenuItem = NSMenuItem(title: "Plugins", action: nil, keyEquivalent: "")
+        mainMenu.addItem(pluginsMenuItem)
+        PluginsMenuController.shared.attach(to: pluginsMenuItem)
+
         let windowMenuItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
         mainMenu.addItem(windowMenuItem)
         let windowMenu = NSMenu(title: "Window")
@@ -353,6 +361,8 @@ extension AppDelegate {
         helpMenuItem.submenu = helpMenu
         NSApp.helpMenu = helpMenu
         
+        GuideDocument.installMenu(in: helpMenu)
+
         // Retained alongside the canonical application-menu entry added by the
         // D-F fix — same action, so one window and one code path.
         helpMenu.addTargetedItem("About Editorio", #selector(showAboutWindow), "", target: self)
@@ -406,6 +416,7 @@ extension AppDelegate {
         minimapItem.keyEquivalentModifierMask = [.command, .shift]
         minimapItem.target = nil
         menu.addItem(minimapItem)
+        ReadingWidthMenu.shared.install(in: menu)
         
         // Show All Tabs (native macOS tab overview)
         let showAllTabsItem = NSMenuItem(
@@ -506,6 +517,10 @@ extension AppDelegate {
         // `validateMenuItem` returns true.
         sidebarItem.target = nil
         menu.addItem(sidebarItem)
+        // ⌃⌘S works in every document; ⌘B only where it is not Bold (FormatMenuController).
+        let sidebarAlt = menu.addResponderItem("Show Sidebar", #selector(DocumentWindowController.editorioToggleSidebar(_:)), "s", [.command, .control])
+        sidebarAlt.isHidden = true
+        sidebarAlt.allowsKeyEquivalentWhenHidden = true
         
         // Cycle next / previous file in sidebar (⌃Tab / ⌃⇧Tab — substituting
         // for ⌘Tab, which the OS reserves).
@@ -517,13 +532,6 @@ extension AppDelegate {
                               [.control, .shift])
         
         menu.addItem(NSMenuItem.separator())
-        
-        // NOTE: a "Split Editor" item used to live here. The split-pane
-        // implementation duplicated the document into a new window and
-        // shipped behind ⌘⇧L; it never reached parity with native
-        // multi-pane editing and was confusing in practice. Removed
-        // from the menu — `splitEditorPane(_:)` stays as dead code in
-        // `DocumentWindowController` for now, no UI surface exposes it.
         
         // Distraction-free (⌘⇧D)
         menu.addResponderItem("Distraction-Free Mode",

@@ -156,15 +156,24 @@ class MDDocumentController: NSDocumentController {
         super.noteNewRecentDocumentURL(url)
     }
 
+    /// Opens a file in the window of `workspace`, whichever window is in front.
+    func openDocument(withContentsOf url: URL, in workspace: WorkspaceController, completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
+        targetWorkspace = workspace
+        defer { targetWorkspace = nil }
+        openDocument(withContentsOf: url, display: true, completionHandler: completionHandler)
+    }
+
+    private weak var targetWorkspace: WorkspaceController?
+
     /// Returns the workspace of the currently-active document
     /// window, if any. Tries the key window first, then the main
     /// window, then any DocumentWindowController in `NSApp.windows`.
     /// Phase 9 of the in-window-tabs refactor.
     private func activeWorkspace() -> WorkspaceController? {
-        let candidate = NSApp.keyWindow
-            ?? NSApp.mainWindow
-            ?? NSApp.windows.first(where: { $0.windowController is DocumentWindowController })
-        return (candidate?.windowController as? DocumentWindowController)?.workspace
+        if let target = targetWorkspace { return target }
+        // A panel or a sheet can be the key window; it has no workspace, the window under it does.
+        return ([NSApp.keyWindow, NSApp.keyWindow?.sheetParent, NSApp.mainWindow] + NSApp.orderedWindows)
+            .lazy.compactMap { ($0?.windowController as? DocumentWindowController)?.workspace }.first
     }
 
     /// Opens a document. Phase 9: when an active workspace exists,

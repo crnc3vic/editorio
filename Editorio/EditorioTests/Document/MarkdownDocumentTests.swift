@@ -826,7 +826,7 @@ final class MarkdownDocumentTests: XCTestCase {
         document.fileURL = testURL
         
         // The tooltip refresh runs on the next main-loop turn.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        for _ in 0..<50 where document.windowControllers.contains(where: { $0.window?.tab.toolTip != "/tmp/test-file.md" }) { RunLoop.main.run(until: Date() + 0.1) }
         
         // Then
         let window = document.windowControllers.first?.window
@@ -882,7 +882,7 @@ final class MarkdownDocumentTests: XCTestCase {
         document.fileURL = testURL
         
         // The tooltip refresh runs on the next main-loop turn.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        for _ in 0..<50 where document.windowControllers.contains(where: { $0.window?.tab.toolTip != "/tmp/multi-window.md" }) { RunLoop.main.run(until: Date() + 0.1) }
         
         // Then — all window controllers should have updated tooltips
         for wc in document.windowControllers {
@@ -913,7 +913,7 @@ final class MarkdownDocumentTests: XCTestCase {
         document.fileURL = URL(fileURLWithPath: "/tmp/final.md")
         
         // The tooltip refresh runs on the next main-loop turn.
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        for _ in 0..<50 where document.windowControllers.contains(where: { $0.window?.tab.toolTip != "/tmp/final.md" }) { RunLoop.main.run(until: Date() + 0.1) }
         
         // Then
         let window = document.windowControllers.first?.window

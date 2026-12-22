@@ -36,11 +36,14 @@ class StatusBarView: NSView {
     // MARK: - Subviews
     
     private var lineLabel: NSTextField!
+    private var positionText = "Ln 1, Col 1"
     private var selectionLabel: NSTextField?
     private var indentLabel: NSTextField?
     private var eolLabel: NSTextField?
     private var encodingLabel: NSTextField?
     private var documentTypeLabel: NSTextField?
+    private var wordCountLabel: NSTextField?
+    private(set) lazy var wordCounter = WordCounter(self)
     private var zoomOutButton: NSButton!
     private var zoomPercentLabel: NSTextField!
     private var zoomInButton: NSButton!
@@ -109,7 +112,7 @@ class StatusBarView: NSView {
         addSubview(rightStack)
         
         // Build the line label (always present, never truncated).
-        lineLabel = makeLabel("Ln 1, Col 1")
+        lineLabel = makeLabel(positionText)
         // Line label is the always-on left anchor — keep its compression
         // resistance high so other segments yield first.
         lineLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -180,6 +183,7 @@ class StatusBarView: NSView {
         let label = NSTextField(labelWithString: text)
         label.translatesAutoresizingMaskIntoConstraints = false
         label.font = NSFont.systemFont(ofSize: 11, weight: .regular)
+        label.textColor = labelColor
         label.isEditable = false
         label.isBordered = false
         label.drawsBackground = false
@@ -206,6 +210,8 @@ class StatusBarView: NSView {
         return divider
     }
     
+    private var labelColor: NSColor { ThemeManager.shared.currentTheme.textColor.withAlphaComponent(0.7) }
+
     private var dividerColor: NSColor {
         ThemeManager.shared.currentTheme.textColor.withAlphaComponent(0.2)
     }
@@ -241,17 +247,24 @@ class StatusBarView: NSView {
     
     /// Updates the line number (column unchanged at 1).
     func updateLineNumber(_ line: Int) {
-        lineLabel.stringValue = "Ln \(line)"
+        setPosition("Ln \(line)")
     }
     
     /// Updates the line + column display.
     func updateLineColumn(line: Int, column: Int) {
-        lineLabel.stringValue = "Ln \(line), Col \(column)"
+        setPosition("Ln \(line), Col \(column)")
+    }
+
+    /// A caret move during a flash message shows once the message has left.
+    private func setPosition(_ text: String) {
+        positionText = text
+        if flashTimer == nil { lineLabel.stringValue = text }
     }
     
     /// Updates (or creates / removes) the selection segment.
     /// Pass `chars == 0` to remove the segment cleanly.
     func updateSelection(chars: Int, lines: Int) {
+        wordCounter.selectionDidChange()
         if chars <= 0 {
             removeSegment(label: selectionLabel)
             selectionLabel = nil
@@ -295,11 +308,17 @@ class StatusBarView: NSView {
     /// Updates the document type / language segment (right-most segment in
     /// the left stack, immediately before the right-side zoom controls).
     func updateDocumentType(_ typeName: String) {
+        wordCounter.textDidChange()
         updateOptionalSegment(&documentTypeLabel,
                               text: typeName,
                               insertAfter: encodingLabel ?? eolLabel ?? indentLabel ?? sizeRestrictionLabel ?? selectionLabel ?? lineLabel)
     }
     
+    /// The length of a Markdown text, after its type.
+    func updateWordCount(_ text: String, tooltip: String) {
+        updateOptionalSegment(&wordCountLabel, text: text, insertAfter: documentTypeLabel ?? lineLabel, tooltip: tooltip)
+    }
+
     /// Updates the zoom percentage display.
     func updateZoomLevel(_ level: CGFloat) {
         let percentage = Int(round(level * 100))
@@ -377,6 +396,14 @@ class StatusBarView: NSView {
     }
 
     private var sizeRestrictionLabel: NSTextField?
+
+    /// What the plugins want to show.
+    func updatePluginStatus(_ texts: [String]) {
+        updateOptionalSegment(&pluginLabel, text: texts.joined(separator: "  ·  "),
+                              insertAfter: sizeRestrictionLabel ?? selectionLabel ?? lineLabel, tooltip: "Shown by a plugin")
+    }
+
+    private var pluginLabel: NSTextField?
     
     /// Removes the segment associated with `label` from the stack and from
     /// the divider list.
@@ -445,11 +472,10 @@ class StatusBarView: NSView {
     /// `duration` seconds.
     func showFlashMessage(_ message: String, duration: TimeInterval = 2.0) {
         flashTimer?.invalidate()
-        let originalText = lineLabel.stringValue
         lineLabel.stringValue = message
         flashTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
-            self?.lineLabel.stringValue = originalText
             self?.flashTimer = nil
+            self?.lineLabel.stringValue = self?.positionText ?? ""
         }
     }
     
@@ -473,10 +499,9 @@ class StatusBarView: NSView {
         layer?.backgroundColor = theme.sidebarBackgroundColor.cgColor
         topBorder.layer?.backgroundColor = theme.separatorColor.cgColor
         
-        let labelColor = theme.textColor.withAlphaComponent(0.7)
         let allLabels: [NSTextField?] = [
             lineLabel, sizeRestrictionLabel, selectionLabel, indentLabel, eolLabel,
-            encodingLabel, documentTypeLabel, zoomPercentLabel
+            encodingLabel, documentTypeLabel, wordCountLabel, pluginLabel, zoomPercentLabel
         ]
         for label in allLabels {
             label?.textColor = labelColor

@@ -124,6 +124,14 @@ class MarkdownParser {
         if markdown.utf8.contains(0) {
             return parse(nullsAsSpaces(markdown))
         }
+        if let settings = FrontMatter(in: markdown) {
+            let rest = parseBody(String(markdown.utf8.dropFirst(settings.byteCount)) ?? "")
+            return MarkdownAST(type: .document, children: [settings.table] + (rest?.children ?? []))
+        }
+        return parseBody(markdown)
+    }
+
+    private static func parseBody(_ markdown: String) -> MarkdownAST? {
 
         // Early return for empty content
         guard !markdown.isEmpty else {
@@ -178,9 +186,7 @@ class MarkdownParser {
         defer { cmark_node_free(document) }
         
         // Convert to our AST representation
-        guard let ast = convertToAST(document) else {
-            return nil
-        }
+        let ast = convertNode(document, depth: 1)
         
         // Cache the result
         let cachedAST = CachedAST(ast: ast, contentHash: contentHash)
@@ -246,66 +252,13 @@ class MarkdownParser {
         }
     }
     
-    private static func convertToAST(_ node: UnsafeMutablePointer<cmark_node>) -> MarkdownAST? {
-        var children: [MarkdownAST] = []
-        
-        // Pre-count children for array capacity hint
-        var childCount = 0
-        var countChild = cmark_node_first_child(node)
-        while countChild != nil {
-            childCount += 1
-            countChild = cmark_node_next(countChild)
-        }
-        children.reserveCapacity(childCount)
-        
-        // Iterate through children
-        var child = cmark_node_first_child(node)
-        while let currentChild = child {
-            if let childAST = convertNode(currentChild) {
-                children.append(childAST)
-            }
-            child = cmark_node_next(currentChild)
-        }
-        
-        let nodeType = cmark_node_get_type(node)
-        let astType = mapNodeType(nodeType, node: node)
-        let content = getNodeContent(node)
-        
-        return MarkdownAST(type: astType, content: content, children: children)
+    /// - Parameter depth: levels from the document, which is 1.
+    private static func convertNode(_ node: UnsafeMutablePointer<cmark_node>, depth: Int) -> MarkdownAST {
+        MarkdownAST(type: mapNodeType(cmark_node_get_type(node), node: node), content: getNodeContent(node),
+                    children: nestedChildren(of: node, depth: depth).map { convertNode($0, depth: depth + 1) })
     }
-    
-    private static func convertNode(_ node: UnsafeMutablePointer<cmark_node>) -> MarkdownAST? {
-        let nodeType = cmark_node_get_type(node)
-        let astType = mapNodeType(nodeType, node: node)
-        let content = getNodeContent(node)
-        
-        var children: [MarkdownAST] = []
-        
-        // Pre-count children for array capacity hint
-        var childCount = 0
-        var countChild = cmark_node_first_child(node)
-        while countChild != nil {
-            childCount += 1
-            countChild = cmark_node_next(countChild)
-        }
-        
-        if childCount > 0 {
-            children.reserveCapacity(childCount)
-            
-            // Recursively convert children
-            var child = cmark_node_first_child(node)
-            while let currentChild = child {
-                if let childAST = convertNode(currentChild) {
-                    children.append(childAST)
-                }
-                child = cmark_node_next(currentChild)
-            }
-        }
-        
-        return MarkdownAST(type: astType, content: content, children: children)
-    }
-    
-    private static func mapNodeType(_ cmarkType: cmark_node_type, node: UnsafeMutablePointer<cmark_node>) -> MarkdownNodeType {
+
+    static func mapNodeType(_ cmarkType: cmark_node_type, node: UnsafeMutablePointer<cmark_node>) -> MarkdownNodeType {
         switch cmarkType {
         case CMARK_NODE_DOCUMENT:
             return .document
@@ -486,65 +439,5 @@ class MarkdownParser {
         }
 
         return MarkdownAST(type: astType, content: content, children: children)
-    }
-}
-
-// MARK: - Backend flag
-
-/// Tiny container that resolves the backend choice once and caches it.
-///
-/// Resolution order (highest priority first):
-///   1. Test override set via `MarkdownParser.setRustParserEnabledForTesting`.
-///   2. Env var `EDITORIO_RUST_PARSER` — accepts `1`/`0`/`true`/`false`/`yes`/`no`.
-///   3. UserDefaults key `rustParserDisabled` — set to `YES` to force the
-///      legacy cmark backend. Absent or `NO` means the Rust backend runs.
-///
-/// Default is **enabled** (Rust on). The opt-out flag is named
-/// `…Disabled` deliberately so the absence of the key resolves to "use
-/// the modern path" without a per-install migration.
-final class ParserBackendFlag {
-    private let lock = NSLock()
-    private var resolved: Bool?
-
-    var value: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if let r = resolved { return r }
-
-        // 1. Env var (highest priority — perf harness / CI uses this)
-        if let raw = ProcessInfo.processInfo.environment["EDITORIO_RUST_PARSER"] {
-            let truthy = ["1", "true", "yes", "on", "YES", "TRUE", "Yes", "On"].contains(raw)
-            let falsy = ["0", "false", "no", "off", "NO", "FALSE", "No", "Off"].contains(raw)
-            if truthy {
-                resolved = true
-                return true
-            }
-            if falsy {
-                resolved = false
-                return false
-            }
-            // Anything else: ignore the env var and fall through.
-        }
-        // 2. Explicit opt-out via UserDefaults (`rustParserDisabled = YES`).
-        //    Absence of the key resolves to "Rust enabled" by design.
-        if UserDefaults.standard.bool(forKey: "rustParserDisabled") {
-            resolved = false
-            return false
-        }
-        // 3. Default: Rust on.
-        resolved = true
-        return true
-    }
-
-    func override(_ enabled: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        resolved = enabled
-    }
-
-    func reset() {
-        lock.lock()
-        defer { lock.unlock() }
-        resolved = nil
     }
 }

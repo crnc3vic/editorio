@@ -82,7 +82,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         guard let window = window else { return }
         
         // Window appearance
-        window.titlebarAppearsTransparent = false
+        followThemeAppearance()
         window.titleVisibility = .visible
         window.isMovableByWindowBackground = false
 
@@ -199,6 +199,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
     
     @objc private func themeDidChange() {
+        followThemeAppearance()
         // Theme switch is the single most expensive UI event for big
         // documents — re-rendering EVERY open tab synchronously froze
         // the app for multi-second stretches. Fix (2026-05-21):
@@ -216,11 +217,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
             guard let self = self else { return }
             let active = self.workspace.activeDocument
             for document in self.workspace.documents {
-                if document === active {
-                    document.rerender()
-                } else {
-                    document.markRenderStale()
-                }
+                if document === active { document.rerender() } else { document.markRenderStale() }
             }
             // Explicitly push the active document's content to the UI.
             // Required because the active workspace document may not be
@@ -409,7 +406,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// calls `updateContent` → `applyActiveDocument` again — without
     /// this guard, `applyDocument` ran 2-3 times per close,
     /// stacking `reconfigure` + `adoptDocument` work).
-    private weak var lastAppliedActiveDocument: MarkdownDocument?
+    weak var lastAppliedActiveDocument: MarkdownDocument?
 
     /// Push the workspace's active document into the editor pane and
     /// window chrome. Same NSTextView, same gutter, same scroll
@@ -483,7 +480,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     // MARK: - Content Management
     
-    private func updateContent() {
+    func updateContent() {
         // Phase 5 — read from the workspace, not from `self.document`.
         // The workspace is the single source of truth for which
         // document is currently active. Falls back to `self.document`
@@ -734,7 +731,7 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     /// Shared modal panels (lazy-init).
     private static let goToLinePanel = GoToLinePanel()
-    private static let palettePanel  = FuzzyPalettePanel()
+    static let palettePanel = FuzzyPalettePanel()
     
     /// Wired to ⌃G via the menu — prompts for a line number and jumps to it.
     @objc func showGoToLinePanel(_ sender: Any?) {
@@ -747,134 +744,10 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
     
-    /// Wired to ⌘P via the menu — fuzzy file picker over open + recent files.
-    @objc func showQuickOpenPanel(_ sender: Any?) {
-        var items: [PaletteItem] = []
-        var seen = Set<URL>()
-        // Open documents.
-        for doc in NSDocumentController.shared.documents {
-            guard let url = doc.fileURL else { continue }
-            if seen.insert(url).inserted {
-                items.append(PaletteItem(
-                    id: url.absoluteString,
-                    title: url.lastPathComponent,
-                    subtitle: url.deletingLastPathComponent().path,
-                    action: { _ = NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in } }
-                ))
-            }
-        }
-        // Recent documents.
-        for url in NSDocumentController.shared.recentDocumentURLs {
-            if seen.insert(url).inserted {
-                items.append(PaletteItem(
-                    id: url.absoluteString,
-                    title: url.lastPathComponent,
-                    subtitle: url.deletingLastPathComponent().path,
-                    action: { _ = NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in } }
-                ))
-            }
-        }
-        // Sibling files of the current document (1 level deep).
-        if let currentURL = (document as? MarkdownDocument)?.fileURL {
-            let dir = currentURL.deletingLastPathComponent()
-            if let entries = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
-                for url in entries where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                    if seen.insert(url).inserted {
-                        items.append(PaletteItem(
-                            id: url.absoluteString,
-                            title: url.lastPathComponent,
-                            subtitle: dir.path,
-                            action: { _ = NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in } }
-                        ))
-                    }
-                }
-            }
-        }
-        Self.palettePanel.show(title: "Quick Open", placeholder: "Search files…", items: items, over: window)
-    }
-    
     /// Wired to ⌘⇧P via the menu — fuzzy command palette over the menu hierarchy.
     @objc func showCommandPalette(_ sender: Any?) {
         let commands = CommandRegistry.collectAllCommands(from: NSApp.mainMenu)
         Self.palettePanel.show(title: "Command Palette", placeholder: "Search commands…", items: commands, over: window)
-    }
-    
-    /// Wired to ⌘⇧F via the menu — project-wide cancellable text search.
-    /// Search root is the directory of the current document (sidebar root).
-    @objc func showProjectSearchPanel(_ sender: Any?) {
-        guard let docURL = (document as? MarkdownDocument)?.fileURL else {
-            // Fallback: prompt for a directory.
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.title = "Choose Project Folder for Search"
-            panel.beginSheetModal(for: window!) { [weak self] response in
-                guard response == .OK, let dir = panel.url else { return }
-                self?.runProjectSearchQueryPrompt(in: dir)
-            }
-            return
-        }
-        runProjectSearchQueryPrompt(in: docURL.deletingLastPathComponent())
-    }
-    
-    private func runProjectSearchQueryPrompt(in root: URL) {
-        let alert = NSAlert()
-        alert.messageText = "Project Search"
-        alert.informativeText = "Search for text in: \(root.path)"
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        input.placeholderString = "Query (use /pattern/ for regex)"
-        alert.accessoryView = input
-        alert.addButton(withTitle: "Search")
-        alert.addButton(withTitle: "Cancel")
-        guard let window = window else { return }
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn else { return }
-            let raw = input.stringValue
-            guard !raw.isEmpty else { return }
-            let isRegex = raw.hasPrefix("/") && raw.hasSuffix("/") && raw.count > 2
-            let query = isRegex ? String(raw.dropFirst().dropLast()) : raw
-            self?.runProjectSearch(query: query, regex: isRegex, in: root)
-        }
-    }
-    
-    private func runProjectSearch(query: String, regex: Bool, in root: URL) {
-        let token = ProjectSearchToken()
-        var hits: [ProjectSearchHit] = []
-        let queue = DispatchQueue(label: "com.editorio.search", qos: .userInitiated)
-        queue.async {
-            ProjectSearchEngine.search(query: query, in: root, regex: regex, token: token) { hit in
-                hits.append(hit)
-                if hits.count >= 500 { token.cancel() }
-            }
-            DispatchQueue.main.async { [weak self] in
-                self?.presentSearchResults(hits, query: query)
-            }
-        }
-    }
-    
-    private func presentSearchResults(_ hits: [ProjectSearchHit], query: String) {
-        let items = hits.map { hit in
-            PaletteItem(
-                id: "\(hit.url.path):\(hit.lineNumber)",
-                title: hit.preview.trimmingCharacters(in: .whitespaces),
-                subtitle: "\(hit.url.lastPathComponent):\(hit.lineNumber)",
-                action: { [weak self] in
-                    NSDocumentController.shared.openDocument(withContentsOf: hit.url, display: true) { doc, _, _ in
-                        guard let docWC = (doc as? MarkdownDocument)?.windowControllers.first as? DocumentWindowController else { return }
-                        DispatchQueue.main.async {
-                            docWC.contentContainer?.sourceViewController?.jumpTo(line: hit.lineNumber)
-                        }
-                    }
-                    _ = self
-                }
-            )
-        }
-        Self.palettePanel.show(
-            title: "Search results — \(hits.count) hit(s) for \(query)",
-            placeholder: "Filter results…",
-            items: items,
-            over: window
-        )
     }
     
     // MARK: - Sidebar
@@ -927,37 +800,6 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
         contentContainer?.findBarDidRequestPrevious(bar)
     }
-    
-    /// Wired to ⌘⇧O — show the document symbol outline in the palette.
-    @objc func showSymbolOutline(_ sender: Any?) {
-        guard let source = contentContainer?.sourceViewController else { return }
-        let language = (document as? MarkdownDocument)?.documentKind.highlightLanguage ?? "plaintext"
-        let symbols = SymbolOutline.symbols(in: source.textView.string, language: language)
-        let items: [PaletteItem] = symbols.map { sym in
-            let prefix: String
-            switch sym.kind {
-            case .heading(let level): prefix = String(repeating: "#", count: level) + " "
-            case .function:           prefix = "ƒ "
-            case .type:               prefix = "T "
-            case .unknown:            prefix = ""
-            }
-            return PaletteItem(
-                id: "\(sym.lineNumber):\(sym.name)",
-                title: prefix + sym.name,
-                subtitle: "Line \(sym.lineNumber)",
-                action: { [weak source] in
-                    source?.jumpTo(line: sym.lineNumber)
-                }
-            )
-        }
-        Self.palettePanel.show(
-            title: "Symbol Outline",
-            placeholder: "Search symbols…",
-            items: items,
-            over: window
-        )
-    }
-    
     /// Wired to ⌃Tab / ⌃⇧Tab via the View menu — cycle to next/previous file in the sidebar.
     @objc func sidebarSelectNext(_ sender: Any?) {
         contentContainer?.sidebarViewController?.selectNext()
@@ -965,25 +807,6 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     @objc func sidebarSelectPrevious(_ sender: Any?) {
         contentContainer?.sidebarViewController?.selectPrevious()
-    }
-    
-    // MARK: - Split View (⌘⇧L)
-    
-    /// Opens the current document URL in a brand-new window/tab.
-    /// True multi-pane split-view editing is out of scope for this milestone;
-    /// duplicating the window achieves the spec's user-visible goal of
-    /// "Split-view editor panes" by giving the user two independent viewports.
-    @objc func splitEditorPane(_ sender: Any?) {
-        guard let url = (document as? MarkdownDocument)?.fileURL else {
-            // Fall back to a brand-new untitled document.
-            NSDocumentController.shared.newDocument(nil)
-            return
-        }
-        // Force a separate window (not a tab) so the user gets a real second viewport.
-        if let newWindow = window?.tabGroup?.windows.first {
-            _ = newWindow
-        }
-        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
     }
     
     // MARK: - Distraction-free mode (⌘⇧D)

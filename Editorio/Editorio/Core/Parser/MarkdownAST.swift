@@ -19,6 +19,8 @@ enum MarkdownNodeType: Hashable {
     case codeBlock
     case htmlBlock
     case thematicBreak
+    /// `> [!NOTE]`: `info` holds the kind and `title` the heading. Made by `PreviewTree`.
+    case alert
     
     // Inline elements
     case text
@@ -61,6 +63,8 @@ struct MarkdownContent: Hashable {
     var listType: ListType?
     var listStart: Int?
     var isChecked: Bool?
+    /// Which task checkbox of the document this is, from 0. Set by `PreviewTree`.
+    var taskNumber: Int?
 }
 
 /// Represents a node in the markdown AST.
