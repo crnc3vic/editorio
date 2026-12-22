@@ -21,6 +21,8 @@ final class WordCounter {
         for name in [Notification.Name.documentContentDidChange, .workspaceDidChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(textDidChange), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(viewDidChangeSelection(_:)),
+                                               name: NSTextView.didChangeSelectionNotification, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
@@ -31,6 +33,12 @@ final class WordCounter {
     }
 
     func selectionDidChange() { schedule() }
+
+    /// The source tells the status bar itself. The preview has nobody else to tell.
+    @objc private func viewDidChangeSelection(_ note: Notification) {
+        guard let window = bar?.window, let view = note.object as? NSTextView, view.window === window, !view.isEditable else { return }
+        schedule()
+    }
 
     private func schedule() {
         guard pending == nil || totalIsOld else { return }

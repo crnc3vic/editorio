@@ -207,6 +207,9 @@ final class PreviewInteractionTests: WindowTestCase {
         let hover = container.previewViewController!.hover
         hover.showButton(at: point(place(of: "let b")), in: preview)
         XCTAssertFalse(hover.button.isHidden)
+        let text = preview.convert(preview.bounds.insetBy(dx: preview.textContainerInset.width, dy: 0), to: hover.button.superview)
+        XCTAssertLessThan(hover.button.frame.maxX, text.maxX, "on the code, not beside it")
+        XCTAssertGreaterThan(hover.button.frame.maxX, text.maxX - 20)
         hover.copyCode()
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), "let a = 1\nlet b = 2")
         XCTAssertEqual(hover.button.title, "Copied")

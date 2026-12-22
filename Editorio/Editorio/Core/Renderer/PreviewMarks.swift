@@ -57,6 +57,34 @@ final class CodeSource: NSObject {
         style.paragraphSpacing = 0
         return style
     }()
+
+    /// The indent of a code block, with a tab as wide as four letters. The tab stops of AppKit are for
+    /// letters and memos: Go or a Makefile would lose its steps.
+    static func paragraphStyle(for code: String, in font: NSFont) -> NSParagraphStyle {
+        guard code.contains("\t") else { return paragraphStyle }
+        return withTabs(paragraphStyle, every: 4 * ("0" as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    /// The style of a code block, further in.
+    static func indented(_ style: NSParagraphStyle, by width: CGFloat) -> NSParagraphStyle {
+        let result = style.mutableCopy() as! NSMutableParagraphStyle
+        result.headIndent += width
+        result.firstLineHeadIndent += width
+        return style.defaultTabInterval > 0 ? withTabs(result, every: style.defaultTabInterval) : result
+    }
+
+    /// For larger or smaller letters.
+    static func zoomed(_ style: NSParagraphStyle, by factor: CGFloat) -> NSParagraphStyle {
+        style.defaultTabInterval > 0 ? withTabs(style, every: style.defaultTabInterval * factor) : style
+    }
+
+    /// Tab stops count from the edge of the pane, not from the indent.
+    private static func withTabs(_ style: NSParagraphStyle, every width: CGFloat) -> NSParagraphStyle {
+        let result = style.mutableCopy() as! NSMutableParagraphStyle
+        result.defaultTabInterval = width
+        result.tabStops = (1...20).map { NSTextTab(textAlignment: .left, location: style.headIndent + CGFloat($0) * width) }
+        return result
+    }
 }
 
 extension Alert {

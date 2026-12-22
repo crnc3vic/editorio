@@ -42,6 +42,7 @@ extension PreviewViewController {
         let texts = [textView, largePreviewTextView].compactMap { $0 }.filter { $0.textContainerInset != inset && !$0.isBetweenWidths }
         guard !texts.isEmpty else { return }
         for text in texts { text.textContainerInset = inset }
+        hover.hide()
         view.subviews.lazy.compactMap { $0 as? PreviewImageWidthTracker }.first?.schedule()
     }
 }

@@ -34,11 +34,8 @@ struct ListIndent {
         result.enumerateAttributes(in: NSRange(location: start, length: result.length - start)) { attributes, range, _ in
             let old = attributes[.paragraphStyle] as? NSParagraphStyle
             if attributes[.editorioCode] != nil {
-                guard let old, old == CodeSource.paragraphStyle else { return }
-                let code = old.mutableCopy() as! NSMutableParagraphStyle
-                code.headIndent += text
-                code.firstLineHeadIndent += text
-                result.addAttribute(.paragraphStyle, value: code, range: range)
+                guard let old, old.headIndent == CodeSource.paragraphStyle.headIndent else { return }
+                result.addAttribute(.paragraphStyle, value: CodeSource.indented(old, by: text), range: range)
                 return
             }
             // A quote or an alert: its bar moves in with the text.

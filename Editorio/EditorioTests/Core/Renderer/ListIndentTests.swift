@@ -39,6 +39,21 @@ final class ListIndentTests: XCTestCase {
         }
     }
 
+    func test_tabInCode_isFourLettersWide_atEveryIndentAndZoom() throws {
+        let letter = { (font: NSFont) in ("0" as NSString).size(withAttributes: [.font: font]).width }
+        for (text, indent) in [("```\n\tcode\n```\n", CGFloat(16)), ("- one\n\n  ```\n  \tcode\n  ```\n", 40)] {
+            let rendered = MarkdownRenderer.render(try XCTUnwrap(MarkdownParser.parse(text)))
+            for zoom in [CGFloat(1), 1.5] {
+                let shown = PreviewZoom.scaled(rendered, by: zoom)
+                let place = (shown.string as NSString).range(of: "code").location
+                let style = try XCTUnwrap(shown.attribute(.paragraphStyle, at: place, effectiveRange: nil) as? NSParagraphStyle)
+                let font = try XCTUnwrap(shown.attribute(.font, at: place, effectiveRange: nil) as? NSFont)
+                XCTAssertEqual(try XCTUnwrap(style.tabStops.first).location, indent + 4 * letter(font), accuracy: 0.5)
+                XCTAssertEqual(style.headIndent, indent)
+            }
+        }
+    }
+
     func test_codeAndTables() throws {
         let code = "- one\n\n  ```\n  code1\n  code2\n  ```\n\n  - two\n\n    ```\n    code3\n    ```\n"
         XCTAssertEqual(try style(of: "code1", in: code).headIndent, 40)

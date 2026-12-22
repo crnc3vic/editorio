@@ -119,6 +119,10 @@ final class ReadingComfortTests: WindowTestCase {
     func test_statusBar_followsTheText_theSelection_andTheDocument() throws {
         try open("one two three\n")
         wait("three words") { self.label == "3 words · 1 min" }
+        preview.setSelectedRange(NSRange(location: 0, length: 7))
+        wait("the selection in the preview") { self.label == "2 of 3 words" }
+        preview.setSelectedRange(NSRange(location: 0, length: 0))
+        wait("no selection in the preview") { self.label == "3 words · 1 min" }
         container.toggleSourceView()
         wait("the editor") { !self.container.isAnimatingViewSwitch }
         editor.insertText("zero ", replacementRange: NSRange(location: 0, length: 0))

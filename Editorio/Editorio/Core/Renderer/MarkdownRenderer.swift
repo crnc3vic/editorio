@@ -381,7 +381,7 @@ class MarkdownRenderer {
             let language = node.content.info?.isEmpty == false ? node.content.info : nil
             let font = cachedFont(size: baseFontSize - 1, monospace: true)
             
-            let codeStyle = CodeSource.paragraphStyle
+            let codeStyle = CodeSource.paragraphStyle(for: code, in: font)
 
             // Top spacing
             let spacer = NSAttributedString(string: "\n", attributes: [

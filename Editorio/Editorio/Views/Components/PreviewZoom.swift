@@ -40,6 +40,11 @@ enum PreviewZoom {
                 mutable.addAttribute(.font, value: scaledFont, range: range)
             }
         }
+        mutable.enumerateAttribute(.editorioCode, in: NSRange(location: 0, length: mutable.length)) { value, range, _ in
+            guard value != nil, let style = mutable.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle,
+                  style.defaultTabInterval > 0 else { return }
+            mutable.addAttribute(.paragraphStyle, value: CodeSource.zoomed(style, by: zoomLevel), range: range)
+        }
         mutable.endEditing()
         return mutable
     }

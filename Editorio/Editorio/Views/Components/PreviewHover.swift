@@ -86,7 +86,9 @@ final class PreviewHover: NSResponder {
             SplitAnchorScroll.topVisibleOffset(in: $0.documentView, scrollView: $0.scrollView)
         } ?? 0
         if range.location >= firstVisible { top = min(top, pane.convert(line(range.location), from: nil).maxY + 3) }
-        button.setFrameOrigin(NSPoint(x: pane.bounds.maxX - button.frame.width - 14, y: top - button.frame.height))
+        // The code ends at the margin of the text, not at the edge of the pane.
+        let edge = pane.convert(NSPoint(x: view.bounds.maxX - view.textContainerInset.width, y: 0), from: view).x
+        button.setFrameOrigin(NSPoint(x: min(edge, pane.bounds.maxX - 8) - button.frame.width - 6, y: top - button.frame.height))
         button.appearance = NSAppearance(named: ThemeManager.shared.currentTheme.backgroundColor.isDark ? .darkAqua : .aqua)
         shown = code
         button.isHidden = false
