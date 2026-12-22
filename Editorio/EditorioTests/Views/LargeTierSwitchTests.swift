@@ -253,8 +253,10 @@ final class LargeTierSwitchTests: XCTestCase {
         // Laying out 40 K rows took seconds; the anchor-only reveal is one viewport.
         // Generous bounds for a Debug build: apply (incl. setContent) and the
         // 300 ms settle window must not balloon.
-        XCTAssertLessThan(applyMs, 1500, "tab return with ⌘A took \(Int(applyMs)) ms")
-        XCTAssertLessThan(settleMs, 800, "settle passes over a ⌘A selection took \(Int(settleMs)) ms")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(applyMs, 1500, "tab return with ⌘A took \(Int(applyMs)) ms")
+            XCTAssertLessThan(settleMs, 800, "settle passes over a ⌘A selection took \(Int(settleMs)) ms")
+        }
     }
 
     /// Review fbee54d F2: at the cap the selection comes back intact and fast;
@@ -277,7 +279,9 @@ final class LargeTierSwitchTests: XCTestCase {
         container.applyDocument(workspace.activeDocument)
         pumpUntilViewportSettles(source)
         XCTAssertEqual(stv.selectedRange(), atCap, "a 16 K selection comes back intact")
-        XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 2.0, "restore + settle at the cap stays bounded")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 2.0, "restore + settle at the cap stays bounded")
+        }
 
         let blankStart = (doc.markdownContent as NSString).length - 4 - blank.count
         stv.textSelection = NSRange(location: blankStart, length: 2_500)  // 2,500 rows, well under 16 K chars
@@ -350,7 +354,9 @@ final class LargeTierSwitchTests: XCTestCase {
         XCTAssertEqual(preview.largePreviewTextView?.attributedText?.string, second.string)
         // Measured 160 K → 160 K runs: raw populated swap 8,562 ms (40 K: 605,
         // 80 K: 2,196 — quadratic; a 10 MB render never finished); fixed 72 ms.
-        XCTAssertLessThan(elapsed, 1.0, "RC-2: populated→populated preview swap took \(Int(elapsed * 1000)) ms")
+        if PerfBudget.isEnforced {
+            XCTAssertLessThan(elapsed, 1.0, "RC-2: populated→populated preview swap took \(Int(elapsed * 1000)) ms")
+        }
     }
 
     // MARK: - RC-3

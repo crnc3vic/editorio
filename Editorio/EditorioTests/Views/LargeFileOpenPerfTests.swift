@@ -57,7 +57,8 @@ final class LargeFileOpenPerfTests: XCTestCase {
 
     // MARK: - Synchronous open budget
 
-    func test_displayContent_2MBMarkdown_synchronousBudget_isUnder500ms() {
+    func test_displayContent_2MBMarkdown_synchronousBudget_isUnder500ms() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = buildLargeMarkdown()
         XCTAssertGreaterThan((big as NSString).length,
                               SourceViewController.largeFileHighlightThreshold,
@@ -96,7 +97,8 @@ final class LargeFileOpenPerfTests: XCTestCase {
 
     // MARK: - LineLayout.totalHeight must be O(1)
 
-    func test_lineLayoutTotalHeight_doesNotForceFullLayout_onLargeDocument() {
+    func test_lineLayoutTotalHeight_doesNotForceFullLayout_onLargeDocument() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = buildLargeMarkdown()
         sut.displayContent(big)
 
@@ -138,7 +140,8 @@ final class LargeFileOpenPerfTests: XCTestCase {
     /// changing the zoom on a large document returns within a tight
     /// budget. A regression that re-introduces the synchronous
     /// full-document highlight will turn this red immediately.
-    func test_setZoom_onLargeDocument_doesNotBlockMainThread() {
+    func test_setZoom_onLargeDocument_doesNotBlockMainThread() throws {
+        try PerfBudget.skipUnlessEnforced()
         let big = buildLargeMarkdown()
         sut.displayContent(big)
 

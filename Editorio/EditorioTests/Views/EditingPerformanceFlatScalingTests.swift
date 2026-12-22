@@ -63,6 +63,7 @@ final class EditingPerformanceFlatScalingTests: XCTestCase {
     /// + `changeInLength` and forwards to this same call. Measuring the
     /// funnel is the right granularity to lock the bug class out.
     func test_perKeystroke_funnel_isFlat_acrossDocumentSizes() throws {
+        try PerfBudget.skipUnlessEnforced()
         let small = String(repeating: "Lorem ipsum dolor sit amet.\n", count: 800)         // ~22 KB
         let medium = String(repeating: "Lorem ipsum dolor sit amet.\n", count: 4_000)       // ~110 KB
         let large = String(repeating: "Lorem ipsum dolor sit amet.\n", count: 80_000)       // ~2.2 MB
@@ -98,7 +99,8 @@ final class EditingPerformanceFlatScalingTests: XCTestCase {
     /// and routes through this incremental splice. The splice still
     /// rescans the affected tail (see `LineIndex.swift:139-144`) — that
     /// residual cost is what we budget for here.
-    func test_lineIndex_apply_isFlat_acrossDocumentSizes() {
+    func test_lineIndex_apply_isFlat_acrossDocumentSizes() throws {
+        try PerfBudget.skipUnlessEnforced()
         let small = NSMutableString(string: String(repeating: "Lorem ipsum dolor sit amet.\n", count: 800))
         let large = NSMutableString(string: String(repeating: "Lorem ipsum dolor sit amet.\n", count: 80_000))
 
@@ -116,7 +118,8 @@ final class EditingPerformanceFlatScalingTests: XCTestCase {
 
     // MARK: - Click-to-edit flat scaling (BracketMatcher cap)
 
-    func test_clickToEditBracketMatch_isFlat_acrossDocumentSizes() {
+    func test_clickToEditBracketMatch_isFlat_acrossDocumentSizes() throws {
+        try PerfBudget.skipUnlessEnforced()
         // No matching bracket exists in either fixture — this is the
         // worst-case (walk-to-EOF) before the budget cap.
         let small = String(repeating: "alpha beta gamma delta\n", count: 1_000)

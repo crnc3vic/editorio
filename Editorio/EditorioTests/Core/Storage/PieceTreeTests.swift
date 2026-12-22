@@ -36,8 +36,7 @@ final class PieceTreeTests: XCTestCase {
     // MARK: - 2. Single 10 MB insert ≤ 10 ms (Release)
 
     func test_02_single10MBInsertBudget() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["EDITORIO_SKIP_PERF_BUDGETS"] == "1",
-                      "Timing budgets are not meaningful on shared CI runners")
+        try PerfBudget.skipUnlessEnforced()
         // Build a ~10 MB UTF-16 buffer (10,000 lines × ~1024 chars).
         let line = String(repeating: "a", count: 1023) + "\n"  // 1024 utf-16 units
         var blob = ""
@@ -63,7 +62,8 @@ final class PieceTreeTests: XCTestCase {
 
     // MARK: - 3. Line-lookup performance
 
-    func test_03_lineLookupSubMillisecondAtScale() {
+    func test_03_lineLookupSubMillisecondAtScale() throws {
+        try PerfBudget.skipUnlessEnforced()
         // Build a 100k-line document.
         let line = "abcdef\n"
         var blob = ""

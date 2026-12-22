@@ -25,13 +25,11 @@ fn an_endless_script_stops_at_the_limit() {
 
 #[test]
 fn an_engine_works_again_after_a_timeout() {
-    let (engine, _) = Engine::start(
+    let (mut engine, _) = start(
         "editorio.command({ title = 'a', run = function() while true do end end })
          editorio.command({ title = 'b', run = function(e) e:set_text('ok') end })",
-        "",
-        Duration::from_millis(100),
     );
-    let mut engine = engine.expect("starts");
+    engine.set_limit(Duration::from_millis(100));
     let reply = engine.handle(
         Request::Command {
             index: 0,
@@ -40,6 +38,7 @@ fn an_engine_works_again_after_a_timeout() {
         "x".into(),
     );
     assert!(reply.timed_out && reply.edit.is_none());
+    engine.set_limit(AMPLE);
     let reply = engine.handle(
         Request::Command {
             index: 1,
@@ -92,12 +91,13 @@ fn the_document_cannot_grow_without_end() {
 
 #[test]
 fn work_in_rust_stops_at_the_limits_too() {
-    let try_out = |limit: u64, body: &str| {
+    let try_out = |limit: Duration, body: &str| {
         let script =
             format!("editorio.command({{ title = 'T', run = function(editor) {body} end }})");
-        let (engine, _) = Engine::start(&script, "", Duration::from_millis(limit));
+        let (mut engine, _) = start(&script);
+        engine.set_limit(limit);
         let begin = Instant::now();
-        let reply = engine.expect("a plugin").handle(
+        let reply = engine.handle(
             Request::Command {
                 index: 0,
                 document: document(&[(0, 1), (2, 3)]),
@@ -117,7 +117,7 @@ fn work_in_rust_stops_at_the_limits_too() {
         "string.gsub(s, string.rep('.-', 20) .. 'b', '')",
     ] {
         let (reply, time) = try_out(
-            500,
+            Duration::from_millis(500),
             &format!("local s, p = string.rep('A', 400000), '.*[^A-Z]|[A-Z]' {call}"),
         );
         assert!(reply.timed_out, "{call}");
@@ -132,7 +132,7 @@ fn work_in_rust_stops_at_the_limits_too() {
         "local t = table.create(20000, m) editor:change_lines(function() return t end)",
         "text.sort(table.create(20000, m))",
     ] {
-        let (reply, _) = try_out(30_000, &format!("local m = string.rep('b', 1000000) {call}"));
+        let (reply, _) = try_out(AMPLE, &format!("local m = string.rep('b', 1000000) {call}"));
         let error = reply.error.unwrap_or_default();
         assert!(error.contains("larger than 64 MB"), "{call}: {error}");
     }
@@ -156,7 +156,7 @@ fn one_text_named_many_times_is_not_copied_without_end() {
            editorio.command({ title = i .. string.rep('x', 10000000), shortcut = string.rep('y', 10000000), run = print })
          end",
         "",
-        Duration::from_secs(60),
+        AMPLE,
     );
     assert_eq!(reply.commands.len(), 200, "{:?}", reply.error);
     assert!(reply
@@ -171,8 +171,8 @@ fn a_search_that_nothing_can_stop_loses_the_plugin() {
         for i = 1, 300000 do text[i] = math.random() < 0.5 and 'a' or 'b' end\n\
         text = table.concat(text)\n\
         editorio.command({ title = 'T', run = function() regex.find(text, '[ab]*a[ab]{9000}c') end })";
-    let (engine, reply) = Engine::start(script, "", Duration::from_secs(1));
-    let mut engine = engine.unwrap_or_else(|| panic!("{:?}", reply.error));
+    let (mut engine, _) = start(script);
+    engine.set_limit(Duration::from_secs(1));
     let command = || Request::Command {
         index: 0,
         document: document(&[(0, 0)]),
@@ -182,7 +182,7 @@ fn a_search_that_nothing_can_stop_loses_the_plugin() {
     assert!(engine.handle(command(), String::new()).error.is_some());
     drop(engine);
     assert!(
-        begin.elapsed() < Duration::from_secs(6),
+        begin.elapsed() < Duration::from_secs(20),
         "{:?}",
         begin.elapsed()
     );

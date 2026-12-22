@@ -145,7 +145,8 @@ final class EditorioArchitectureTests: XCTestCase {
     /// Performance budget. Release target is < 16 ms; Debug is permitted
     /// up to ~10×. Asserts
     /// "didn't freeze" — the hard < 16 ms gate runs only on Release.
-    func test_pasteReturnsQuicklyEvenOnDebug() {
+    func test_pasteReturnsQuicklyEvenOnDebug() throws {
+        try PerfBudget.skipUnlessEnforced()
         let (controller, _) = makeController(initialContent: "")
         let pasted = String(repeating: "line\n", count: 10_000)
         let start = CFAbsoluteTimeGetCurrent()
