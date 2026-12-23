@@ -21,18 +21,22 @@ saved file, the pasteboard and the pixels on the screen. The app never starts on
 xcodebuild -project Editorio/Editorio.xcodeproj -scheme Editorio -configuration Release \
   -derivedDataPath build/DerivedData build
 
-python3 scripts/vm-tests/run.py --image editorio-test-image --files path/to/markdown-files \
+python3 test-files/generate.py
+python3 scripts/vm-tests/run.py --image editorio-test-image \
   --app build/DerivedData/Build/Products/Release/Editorio.app
 ```
 
-The tool clones the image, copies the app and the files in, runs every row, and deletes the clone. A full run takes
-about an hour. The results go to `build/vm-tests/`: `results.md` with one line per row, `results.json`, and a picture
+The tool clones the image, copies the app and the test files in, runs every row, and deletes the clone. It makes one row
+for each file in `test-files/manifest.json`. A full run takes about two hours, so run the rows for your change while you
+work. The results go to `build/vm-tests/`: `results.md` with one line per row, `results.json`, and a picture
 of the screen at the end of each row in `pictures/`.
 
 | Option | Effect |
 | --- | --- |
 | `--list` | shows all rows and what each one demands |
 | `--rows 'find*' caret` | runs rows by id or by area; `*` stands for any text |
+| `--skip minimap` | leaves rows out, by id or by area |
+| `--files FOLDER` | other test files; the folder needs a `manifest.json` like the one in `test-files/` |
 | `--keep` | leaves the VM running, and prints its name |
 | `--vm NAME` | runs in a VM that `--keep` left; without `--app` it uses the app that is there |
 | `--out FOLDER` | another place for the results |
