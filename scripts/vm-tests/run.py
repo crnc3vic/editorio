@@ -65,6 +65,21 @@ def install(vm, app, files):
     vm.shell("defaults write -g AppleShowScrollBars Always; defaults write com.apple.dock autohide -bool true; killall Dock")
 
 
+def check_screen(vm, picture):
+    """macOS may ask again whether the guest agent may take pictures. The box covers the app and takes the clicks, and the
+    answer belongs to a person: the tool never gives it."""
+    vm.ask("shot", path=f"{kit.SHARE}/{vm.fresh('.jpg')}")
+    end = time.time() + 4
+    while time.time() < end:
+        if any(window["owner"] == "UserNotificationCenter" for window in vm.ask("windows")["windows"]):
+            name = vm.fresh(".jpg")
+            vm.ask("shot", path=f"{kit.SHARE}/{name}")
+            shutil.copy(os.path.join(vm.share, name), picture)
+            raise kit.Broken(f"a message of macOS covers the screen of the VM: see {picture}. Answer it in the image, not in the "
+                             "clone: README.md, \"You need\"")
+        time.sleep(0.5)
+
+
 def fresh_start(vm, app):
     """A Mac on which Editorio never ran, and the test files as they were."""
     vm.shell("pkill -9 -x Editorio; pkill -x TextEdit; pkill -x Safari; pkill -x Preview; "
@@ -116,7 +131,7 @@ def run_row(vm, row, folder, pictures):
     if first[0] in ("FAIL", "ERROR"):
         tries.append(attempt(vm, row, folder, os.path.join(pictures, f"{row.id}.2.jpg")))
     results = {result for result, _, _ in tries}
-    result = first[0] if len(results) == 1 else "FLAKY"
+    result = first[0] if len(results) == 1 else "FAIL" if results == {"FAIL", "ERROR"} else "FLAKY"
     return {"id": row.id, "area": row.area, "must": row.must, "result": result, "seconds": round(sum(item[2] for item in tries), 1),
             "note": next((note for name, note, _ in tries if name in ("FAIL", "ERROR", "SKIP")), ""),
             "tries": [item[0] for item in tries]}
@@ -165,6 +180,7 @@ def main():
         rights = vm.ask("status")
         if not (rights["trusted"] and rights["screen"]):
             raise kit.Broken("the VM's guest agent needs the Accessibility and Screen Recording rights: see README.md")
+        check_screen(vm, os.path.join(out, "message.jpg"))
         if options.app:
             install(vm, options.app, options.files)
         folder = vm.shell(f"echo {HOME}/work").strip()
@@ -187,4 +203,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except kit.Broken as problem:
+        sys.exit(str(problem))

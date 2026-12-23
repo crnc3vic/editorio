@@ -11,7 +11,9 @@ saved file, the pasteboard and the pixels on the screen. The app never starts on
   `tart clone ghcr.io/cirruslabs/macos-sequoia-base:latest editorio-test-image`
 - In that image, the guest agent (`tart-guest-agent`) with the **Accessibility** and **Screen & System Audio Recording**
   rights, in System Settings > Privacy & Security. Start the image once with `tart run`, look there, turn both on when
-  they are off, and shut the VM down. Every clone has the rights then.
+  they are off. Then run `tart exec editorio-test-image screencapture -x /tmp/a.png`: macOS asks whether
+  `tart-guest-agent` may access the screen directly. Answer it, and shut the VM down. Every clone has the answers then.
+  macOS asks again after about a month. The tool stops when it sees the question, and never answers it.
 - About 15 GB of free disk. macOS runs two macOS VMs at a time.
 
 ## Run

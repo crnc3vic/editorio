@@ -15,6 +15,9 @@ SHARE = "/Volumes/My Shared Files/vmtests"
 BUNDLE = "com.editorio.app"
 
 
+TART = ["arch", "-arm64", "tart"]  # a Python for Intel would start tart as an Intel program too, and that refuses to work
+
+
 class Fault(AssertionError):
     """The app is not in the state that the row wants."""
 
@@ -84,7 +87,7 @@ class VM:
 
     @staticmethod
     def clone(image, name, share, log):
-        subprocess.run(["tart", "clone", image, name], check=True)
+        subprocess.run([*TART, "clone", image, name], check=True)
         vm = VM(name, share)
         try:
             vm.start(log)
@@ -95,11 +98,11 @@ class VM:
 
     def start(self, log):
         output = open(log, "w")
-        subprocess.Popen(["tart", "run", "--no-graphics", "--no-clipboard", f"--dir=vmtests:{self.share}", self.name],
+        subprocess.Popen([*TART, "run", "--no-graphics", "--no-clipboard", f"--dir=vmtests:{self.share}", self.name],
                          stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True)
         end = time.time() + 180
         while time.time() < end:
-            ready = subprocess.run(["tart", "exec", self.name, "sh", "-c", f"test -d '{SHARE}' && pgrep -x Finder"],
+            ready = subprocess.run([*TART, "exec", self.name, "sh", "-c", f"test -d '{SHARE}' && pgrep -x Finder"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if ready.returncode == 0:
                 return
@@ -108,16 +111,16 @@ class VM:
 
     def delete(self):
         self.close()
-        subprocess.run(["tart", "stop", self.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["tart", "delete", self.name], check=True)
+        subprocess.run([*TART, "stop", self.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([*TART, "delete", self.name], check=True)
 
     def open(self):
         name = self.fresh(".driver")
         shutil.copy(os.path.join(self.share, "driver"), os.path.join(self.share, name))
-        subprocess.run(["tart", "exec", self.name, "sh", "-c", "pkill -x vm-tests-driver; rm -f /tmp/vm-tests-driver; "
+        subprocess.run([*TART, "exec", self.name, "sh", "-c", "pkill -x vm-tests-driver; rm -f /tmp/vm-tests-driver; "
                         f"cp '{SHARE}/{name}' /tmp/vm-tests-driver && chmod +x /tmp/vm-tests-driver"], check=True)
         os.remove(os.path.join(self.share, name))
-        self.process = subprocess.Popen(["tart", "exec", "-i", self.name, "/tmp/vm-tests-driver"], stdin=subprocess.PIPE,
+        self.process = subprocess.Popen([*TART, "exec", "-i", self.name, "/tmp/vm-tests-driver"], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
     def close(self):
@@ -486,7 +489,14 @@ class App:
         last = self.menu_item(path[0], bar=True, limit=limit)
         self.click(last)
         for depth, step in enumerate(path[1:]):
-            item = self.menu_item(step, limit=limit)
+            try:
+                item = self.menu_item(step, limit=limit / 2)
+            except Fault:  # a click on a slow menu bar is sometimes lost: close what is open and click once more
+                if depth:
+                    raise
+                self.key("escape")
+                self.click(last)
+                item = self.menu_item(step, limit=limit)
             # Straight down from the bar, or straight across into a submenu: the way there must not cross another menu.
             self.move((last.center[0], item.center[1]) if depth == 0 else (item.center[0], last.center[1]))
             self.move(item)
