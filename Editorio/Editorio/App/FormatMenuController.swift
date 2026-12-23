@@ -109,6 +109,11 @@ extension ContentContainerViewController {
 final class RecentFilesMenu: NSObject, NSMenuDelegate {
     static let shared = RecentFilesMenu()
 
+    /// No file here has a shortcut. Without this, AppKit fills the menu at each ⌘ key, and macOS can take minutes
+    /// for the address of a file that was deleted or is on a drive that does not answer.
+    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+                              action: UnsafeMutablePointer<Selector?>) -> Bool { false }
+
     func menuNeedsUpdate(_ menu: NSMenu) { fill(menu, with: NSDocumentController.shared.recentDocumentURLs) }
 
     /// Files of the same name show their folder too.
