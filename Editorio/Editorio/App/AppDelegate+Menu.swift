@@ -81,12 +81,12 @@ extension AppDelegate {
         fileMenu.addItem(NSMenuItem(title: "Open…", action: #selector(NSDocumentController.openDocument(_:)), keyEquivalent: "o"))
         
         // Open Recent submenu
-        fileMenu.addResponderItem("Open Folder…", #selector(DocumentWindowController.openFolder(_:)), "o", [.command, .control])
         let openRecentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         let openRecentMenu = NSMenu(title: "Open Recent")
         openRecentMenu.delegate = RecentFilesMenu.shared
         openRecentItem.submenu = openRecentMenu
         fileMenu.addItem(openRecentItem)
+        fileMenu.addResponderItem("Open Folder…", #selector(DocumentWindowController.openFolder(_:)), "o", [.command, .control])
         
         fileMenu.addItem(NSMenuItem.separator())
         
@@ -184,10 +184,10 @@ extension AppDelegate {
         let findItem = NSMenuItem(title: "Find", action: nil, keyEquivalent: "")
         let findMenu = NSMenu(title: "Find")
         
-        // ⌘F now toggles the custom EditorioFindBar
+        // ⌘F shows the custom EditorioFindBar
         // (positioned at the container level, above gutter/minimap z-order).
         findMenu.addResponderItem("Find…",
-                                  #selector(DocumentWindowController.toggleEditorioFindBar(_:)), "f")
+                                  #selector(DocumentWindowController.showEditorioFindBar(_:)), "f")
         findMenu.addResponderItem("Find and Replace…",
                                   #selector(DocumentWindowController.toggleEditorioFindReplaceBar(_:)), "f",
                                   [.command, .option])
@@ -196,11 +196,9 @@ extension AppDelegate {
         findMenu.addResponderItem("Find Previous",
                                   #selector(DocumentWindowController.editorioFindPrevious(_:)), "g",
                                   [.command, .shift])
-        let useSelectionItem = NSMenuItem(title: "Use Selection for Find", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "e")
-        useSelectionItem.target = nil
-        useSelectionItem.tag = Int(NSFindPanelAction.setFindString.rawValue)
-        findMenu.addItem(useSelectionItem)
-        
+        findMenu.addResponderItem("Use Selection for Find",
+                                  #selector(DocumentWindowController.editorioUseSelectionForFind(_:)), "e")
+
         findItem.submenu = findMenu
         editMenu.addItem(findItem)
         

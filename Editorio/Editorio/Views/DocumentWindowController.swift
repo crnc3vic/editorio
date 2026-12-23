@@ -125,20 +125,6 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         
         // Minimum size
         window.minSize = NSSize(width: 400, height: 300)
-        FullScreenFrameKeeper.attach(to: window)
-        
-        // Restore saved window frame if available, fits on current screen,
-        // and meets minimum size requirements; otherwise center with the default size.
-        if let savedFrame = WindowStateManager.shared.restoreWindowFrame(),
-           let screen = NSScreen.main,
-           screen.visibleFrame.contains(savedFrame),
-           savedFrame.width >= Self.minimumWidth,
-           savedFrame.height >= Self.minimumHeight {
-            window.setFrame(savedFrame, display: true)
-        } else {
-            window.center()
-        }
-        
         // Observe theme changes to trigger re-render
         observeThemeChanges()
         
@@ -147,6 +133,10 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         contentContainer = container
         container.delegate = self // Set up delegate for edit notifications
         window.contentViewController = container
+
+        // After the content, which brings the window to its own size.
+        placeWindow(window)
+        FullScreenFrameKeeper.attach(to: window)
 
         // Bind the persistent tab bar to this window's workspace.
         // The bar's view-model now reads from the workspace's
@@ -771,9 +761,15 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     // MARK: - Find Bar
     
-    /// Wired to ⌘F via the Find submenu. Toggles the custom EditorioFindBar.
-    @objc func toggleEditorioFindBar(_ sender: Any?) {
-        contentContainer?.toggleFindBar(sender)
+    /// Wired to ⌘F via the Find submenu. Opens the custom EditorioFindBar, or
+    /// puts the keyboard back into the open one. Escape closes it.
+    @objc func showEditorioFindBar(_ sender: Any?) {
+        contentContainer?.showFindBar().focusSearchField()
+    }
+
+    /// Wired to ⌘E via the Find submenu.
+    @objc func editorioUseSelectionForFind(_ sender: Any?) {
+        contentContainer?.useSelectionForFind()
     }
 
     /// Wired to ⌥⌘F via the Find submenu. Opens the EditorioFindBar
@@ -785,21 +781,12 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     /// Wired to ⌘G — advances to the next match in the active find session.
     @objc func editorioFindNext(_ sender: Any?) {
-        guard let bar = contentContainer?.findBar else {
-            // No find bar open — open it so ⌘G has somewhere to go.
-            contentContainer?.showFindBar()
-            return
-        }
-        contentContainer?.findBarDidRequestNext(bar)
+        contentContainer?.findAgain(by: 1)
     }
     
     /// Wired to ⇧⌘G — advances to the previous match.
     @objc func editorioFindPrevious(_ sender: Any?) {
-        guard let bar = contentContainer?.findBar else {
-            contentContainer?.showFindBar()
-            return
-        }
-        contentContainer?.findBarDidRequestPrevious(bar)
+        contentContainer?.findAgain(by: -1)
     }
     /// Wired to ⌃Tab / ⌃⇧Tab via the View menu — cycle to next/previous file in the sidebar.
     @objc func sidebarSelectNext(_ sender: Any?) {
@@ -986,20 +973,8 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
             workspaceCloseAllAndCloseWindow(docs)
             return
         }
-        // Dirty path: route through `closeAllDocuments(...)` so the
-        // standard save sheet sequence runs.
-        NSDocumentController.shared.closeAllDocuments(
-            withDelegate: self,
-            didCloseAllSelector: #selector(allDocumentsDidClose(_:didCloseAll:contextInfo:)),
-            contextInfo: nil
-        )
-    }
-
-    @objc private func allDocumentsDidClose(_ controller: NSDocumentController,
-                                             didCloseAll: Bool,
-                                             contextInfo: UnsafeMutableRawPointer?) {
-        guard didCloseAll else { return }
-        window?.close()
+        // Dirty path: the close button's own path asks each edited document.
+        window?.performClose(sender)
     }
 
     /// Tear down a list of documents (close each, remove from
@@ -1113,6 +1088,12 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
             WindowStateManager.shared.saveWindowFrame(frame)
         }
         
+        // The document AppKit bound to this window closes with it. The others
+        // close here while another window keeps the app alive.
+        if NSApp.windows.contains(where: { $0 !== window && $0.isVisible && $0.windowController is DocumentWindowController }) {
+            for other in workspace.documents where other !== document as? MarkdownDocument { other.close() }
+        }
+
         // Unregister from the open-document registry so other windows'
         // TabBarView instances stop showing this window as a tab.
         if let window = window {

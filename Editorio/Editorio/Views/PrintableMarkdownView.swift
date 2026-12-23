@@ -73,18 +73,24 @@ class PrintableMarkdownView: NSTextView {
         // Set print-ready content (color/spacing adjustments for paper)
         let printContent = Self.prepareForPrint(attributedString)
         textStorage.setAttributedString(printContent)
+    }
 
-        // Force COMPLETE layout — critical for accurate pagination
+    /// Complete layout: the pages are counted and cut from it.
+    func layOutAll() {
+        while !layOutMore(100_000) {}
+    }
+
+    /// Lays out the next `count` glyphs. True once all of the text is laid out and the frame holds it.
+    func layOutMore(_ count: Int) -> Bool {
+        guard let layoutManager, let textContainer else { return true }
+        let next = layoutManager.firstUnlaidGlyphIndex(), all = layoutManager.numberOfGlyphs
+        if next < all {
+            layoutManager.ensureLayout(forGlyphRange: NSRange(location: next, length: min(count, all - next)))
+            if layoutManager.firstUnlaidGlyphIndex() < all, layoutManager.firstUnlaidGlyphIndex() > next { return false }
+        }
         layoutManager.ensureLayout(for: textContainer)
-
-        // Resize frame to fit all content
-        let usedRect = layoutManager.usedRect(for: textContainer)
-        self.frame = NSRect(
-            x: 0,
-            y: 0,
-            width: printableWidth,
-            height: max(usedRect.height, printableHeight)
-        )
+        frame = NSRect(x: 0, y: 0, width: printableWidth, height: max(layoutManager.usedRect(for: textContainer).height, printableHeight))
+        return true
     }
 
     @available(*, unavailable)

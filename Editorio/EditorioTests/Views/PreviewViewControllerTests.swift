@@ -393,6 +393,14 @@ final class PreviewViewControllerTests: XCTestCase {
                       "allowsNonContiguousLayout should be true by default (viewport-only layout for fast load on large files)")
     }
     
+    /// macOS 15 hangs in the partial layout of many emoji: `test-files/unicode/emoji.md` in a tall window.
+    func test_textWithEmoji_isLaidOutWhole() {
+        for (text, isPartial) in [("Only words", true), ("A wave 👋🏽", false), ("Žluťoučký 漢字", true), ("A heart ❤️", false)] {
+            sut.displayContent(NSAttributedString(string: text))
+            XCTAssertEqual(sut.textView.layoutManager?.allowsNonContiguousLayout, isPartial, text)
+        }
+    }
+
     func test_resizeDebounceTimer_initiallyNil_noSideEffects() {
         // Given/When — sut is initialized in setUp()
         // resizeDebounceTimer is private, so we test its observable effect:

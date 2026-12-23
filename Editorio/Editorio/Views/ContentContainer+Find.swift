@@ -353,6 +353,38 @@ extension ContentContainerViewController {
         target.reveal(range)
     }
 
+    /// ⌘G and ⇧⌘G. With the bar closed they look for the selection, or else for
+    /// the words of the last "Use Selection for Find".
+    func findAgain(by delta: Int) {
+        if let bar = findBar {
+            delta > 0 ? findBarDidRequestNext(bar) : findBarDidRequestPrevious(bar)
+            return
+        }
+        let selection = activeFindTarget()?.selectedRange
+        let bar = showFindBar()
+        if bar.query.isEmpty, let words = NSPasteboard(name: .find).string(forType: .string) {
+            bar.setQuerySilently(words)
+            applyFindQuery(words, options: bar.options)
+        }
+        // The pass above stands on the first match at or after the caret.
+        if delta < 0 || (findMatches.indices.contains(findCurrentIndex) && findMatches[findCurrentIndex] == selection) {
+            advanceFindMatch(by: delta)
+        }
+    }
+
+    /// ⌘E. The words go to the find pasteboard, as in every Mac app, and into an open bar.
+    func useSelectionForFind() {
+        guard let target = activeFindTarget(), target.selectedRange.length > 0,
+              NSMaxRange(target.selectedRange) <= target.contentSnapshot.length else { return NSSound.beep() }
+        let words = target.contentSnapshot.substring(with: target.selectedRange)
+        let pasteboard = NSPasteboard(name: .find)
+        pasteboard.clearContents()
+        pasteboard.setString(words, forType: .string)
+        guard let bar = findBar else { return }
+        bar.setQuerySilently(words)
+        applyFindQuery(words, options: bar.options)
+    }
+
     /// Internal for the same reason as `clearFindHighlights()` — the
     /// `EditorioFindBarDelegate` conformance lives in the main file.
     func advanceFindMatch(by delta: Int) {
@@ -469,15 +501,18 @@ extension ContentContainerViewController: EditorioFindBarDelegate {
             NSSound.beep()
             return
         }
-        // Snapshot the matches so iteration is stable. We replace from
-        // the END so earlier ranges remain valid as the document
-        // shortens / lengthens.
-        let snapshot = findMatches.sorted { $0.location > $1.location }
-        for range in snapshot {
-            let currentLength = (target.content as NSString).length
-            guard NSMaxRange(range) <= currentLength else { continue }
-            target.replaceText(in: range, with: replacement)
+        // One edit for all matches: an edit for each of 8,799 matches froze the
+        // app for minutes, and undo would take them back one by one.
+        let content = target.contentSnapshot
+        let span = findMatches.reduce(findMatches[0], NSUnionRange)
+        let result = NSMutableString()
+        var copied = span.location
+        for match in findMatches {
+            result.append(content.substring(with: NSRange(location: copied, length: match.location - copied)))
+            result.append(replacement)
+            copied = NSMaxRange(match)
         }
+        target.replaceText(in: span, with: result as String)
         // Refresh match list against new text so the counter is honest.
         applyFindQuery(findBar.query, options: findBar.options)
     }

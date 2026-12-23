@@ -30,16 +30,7 @@ extension SourceViewController {
     /// Replaces `range` as one undo step and selects `selections` afterwards. False when nothing was written.
     @discardableResult
     func replaceAsUser(_ range: NSRange, with replacement: String, selecting selections: [NSRange] = []) -> Bool {
-        guard let view = editableTextView(), NSMaxRange(range) <= (view.string as NSString).length else { return false }
-        view.breakUndoCoalescing()
-        if view === textView {
-            guard view.shouldChangeText(in: range, replacementString: replacement) else { return false }
-            view.textStorage?.replaceCharacters(in: range, with: replacement)
-            view.didChangeText()
-        } else {
-            view.insertText(replacement, replacementRange: range)
-        }
-        view.breakUndoCoalescing()
+        guard let view = editableTextView(), view.replaceInOneStep(range, with: replacement) else { return false }
         select(selections)
         return true
     }

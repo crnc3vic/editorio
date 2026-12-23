@@ -19,7 +19,7 @@ enum BinaryDetector {
     static func isBinary(_ data: Data, maxBytes: Int = 8192) -> Bool {
         let scan = data.prefix(maxBytes)
         if scan.isEmpty { return false }
-        // UTF-16 text with a byte-order mark is NUL-heavy by nature;
+        // UTF-16 and UTF-32 text with a byte-order mark is NUL-heavy by nature;
         // `FileEncodingDetector` decodes it by the mark.
         if hasUnicodeByteOrderMark(scan) { return false }
 
@@ -48,9 +48,8 @@ enum BinaryDetector {
         return Double(bad) / Double(scan.count) > 0.05
     }
 
-    /// A UTF-16 byte-order mark (FF FE or FE FF), which `FileEncodingDetector` decodes by.
+    /// A UTF-16 or UTF-32 byte-order mark, which `FileEncodingDetector` decodes by.
     static func hasUnicodeByteOrderMark(_ data: Data) -> Bool {
-        let head = [UInt8](data.prefix(2))
-        return head == [0xFF, 0xFE] || head == [0xFE, 0xFF]
+        data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) || data.starts(with: [0, 0, 0xFE, 0xFF])
     }
 }

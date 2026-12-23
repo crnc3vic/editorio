@@ -15,6 +15,23 @@ extension DocumentWindowController {
         window?.appearance = NSAppearance(named: ThemeManager.shared.currentTheme.backgroundColor.isDark ? .darkAqua : .aqua)
     }
 
+    /// Puts the window where the last one was, or in the middle of the screen
+    /// when that place is too small or its title bar is on no screen now.
+    func placeWindow(_ window: NSWindow) {
+        if let saved = WindowStateManager.shared.restoreWindowFrame(),
+           saved.width >= Self.minimumWidth, saved.height >= Self.minimumHeight,
+           NSScreen.screens.contains(where: {
+               let titleBar = NSRect(x: saved.minX, y: saved.maxY - 28, width: saved.width, height: 28)
+               let seen = $0.visibleFrame.intersection(titleBar)
+               return seen.width >= 100 && seen.height >= 14
+           }) {
+            window.setFrame(saved, display: true)
+        } else {
+            window.setContentSize(Self.defaultWindowSize())
+            window.center()
+        }
+    }
+
     /// Checks the current window frame against our minimum requirements and expands
     /// to the default size (centred on screen) if either dimension is too small.
     func enforceMinimumWindowSize() {
@@ -58,7 +75,10 @@ extension DocumentWindowController {
     }
 }
 
-/// Puts the window back at the frame it had before fullscreen. Leaving
+/// Keeps the window's frame for the next launch, at each change: the system can
+/// end the app without a word (`NSSupportsSuddenTermination`), and ⌘Q closes no window.
+///
+/// Also puts the window back at the frame it had before fullscreen. Leaving
 /// fullscreen, AppKit brought it back at its minimum size, 730×300, instead
 /// (RC sweeps 7f4ec80, 141dffe, caed9b6; D-FSRESTORE).
 final class FullScreenFrameKeeper: NSObject {
@@ -74,6 +94,14 @@ final class FullScreenFrameKeeper: NSObject {
         let center = NotificationCenter.default
         center.addObserver(keeper, selector: #selector(willEnter), name: NSWindow.willEnterFullScreenNotification, object: window)
         center.addObserver(keeper, selector: #selector(didExit), name: NSWindow.didExitFullScreenNotification, object: window)
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            center.addObserver(keeper, selector: #selector(frameChanged), name: name, object: window)
+        }
+    }
+
+    @objc private func frameChanged(_ note: Notification) {
+        guard let window, window.isVisible, frameBefore == nil, !window.styleMask.contains(.fullScreen) else { return }
+        WindowStateManager.shared.saveWindowFrame(window.frame)
     }
 
     @objc private func willEnter(_ note: Notification) { frameBefore = window?.frame }

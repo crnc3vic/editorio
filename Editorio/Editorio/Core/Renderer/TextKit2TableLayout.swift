@@ -36,6 +36,10 @@ enum PreviewTextBackend {
 
     static func usesTextKit2(trimmedLength: Int) -> Bool { trimmedLength > textKit2Threshold }
 
+    /// Whether TextKit 1 must lay out all of `text` and not only the part in sight: macOS 15 never comes
+    /// back from a partial layout of a text with many emoji in a tall window. All of it is slower at each new width.
+    static func needsWholeLayout(_ text: String) -> Bool { text.unicodeScalars.contains { $0.value > 0xFFFF || $0.value == 0xFE0F } }
+
     /// Same trimming `PreviewViewController.displayContent` applies, so both
     /// sides agree on which backend a render is for.
     static func usesTextKit2(for content: NSAttributedString) -> Bool {

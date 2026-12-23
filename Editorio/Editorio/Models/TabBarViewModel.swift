@@ -339,9 +339,7 @@ final class TabBarViewModel {
 
     /// Activate the tab with the given id. With a workspace attached,
     /// translate the id to a document index and call
-    /// `workspace.activate(at:)`. Without one, fall back to the
-    /// legacy registry-based "make this window the only visible one"
-    /// behaviour.
+    /// `workspace.activate(at:)`. Without one, bring its window to the front.
     func activate(id: String) {
         guard id != "placeholder" else { return }
         if let workspace = workspace {
@@ -350,7 +348,7 @@ final class TabBarViewModel {
             return
         }
         if let window = window(for: id) {
-            OpenDocumentRegistry.shared.makeOnlyVisible(window)
+            window.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -427,35 +425,21 @@ final class TabBarViewModel {
     }
 
     /// Close every tab except the one with the given id (matches Sublime
-    /// "Close Other Tabs"). Each underlying window is asked to close;
-    /// dirty-state confirmations still apply.
+    /// "Close Other Tabs"). Each edited document asks about its changes.
     func closeOtherTabs(id: String) {
-        let group = OpenDocumentRegistry.shared.windows
-        for window in group {
-            let candidateID = TabModel(window: window).id
-            if candidateID != id {
-                window.performClose(nil)
-            }
-        }
+        guard let workspace, let kept = tabIndex(for: id) else { return }
+        workspace.close(workspace.documents.enumerated().filter { $0.offset != kept }.map(\.element))
     }
 
     /// Close every tab to the right of the one with the given id.
     func closeTabsToRight(id: String) {
-        let group = OpenDocumentRegistry.shared.windows
-        guard let pivot = group.firstIndex(where: { TabModel(window: $0).id == id }) else { return }
-        // Close right-to-left so indices stay stable.
-        for window in group.suffix(from: pivot + 1).reversed() {
-            window.performClose(nil)
-        }
+        guard let workspace, let pivot = tabIndex(for: id) else { return }
+        workspace.close(Array(workspace.documents.suffix(from: pivot + 1)))
     }
 
-    /// Close every tab in the bar. Each underlying window goes through
-    /// the standard close path.
+    /// Close every tab in the bar, and the window with them.
     func closeAllTabs() {
-        let group = OpenDocumentRegistry.shared.windows
-        for window in group {
-            window.performClose(nil)
-        }
+        hostWindow?.performClose(nil)
     }
 
     /// Reveal the tab's underlying file in Finder.
@@ -505,17 +489,11 @@ final class TabBarViewModel {
         copyPath(id: id)
     }
 
-    /// Tear off the tab into a new window. With cleanup §1 round 3 the
-    /// windows are already separate at the system level, so "tear off"
-    /// is just a no-op (each tab is already its own window). Kept as
-    /// a stub for binary-compat with the existing context-menu wiring.
+    /// Move the tab into a window of its own, under the mouse. The only tab
+    /// of a window has nowhere to go.
     func tearOff(id: String) {
-        // Cleanup §1 round 3: every document window is already its
-        // own NSWindow; tearing off is implicit. The window already
-        // is the "torn-off" window — make it key as a UX nicety.
-        if let window = window(for: id) {
-            window.makeKeyAndOrderFront(nil)
-        }
+        guard let workspace, workspace.documents.count > 1, let index = tabIndex(for: id) else { return }
+        workspace.moveToNewWindow(workspace.documents[index], at: NSEvent.mouseLocation)
     }
 
     /// Reorder tabs. With a workspace attached, route through

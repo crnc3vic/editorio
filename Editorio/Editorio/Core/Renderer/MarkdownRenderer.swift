@@ -217,7 +217,7 @@ class MarkdownRenderer {
         }
 
         // `:shortcode:` → emoji glyphs (files from earlier versions; UX-12).
-        EmojiShortcodeMap.replaceShortcodesPreservingAttributes(in: result)
+        EmojiShortcodeMap.replaceShortcodesPreservingAttributes(in: result); WritingDirection.apply(to: result)
         // Large-file preview is TextKit 2, which cannot lay out NSTextTable (#66).
         if PreviewTextBackend.usesTextKit2(for: result) { result = TextKit2TableLayout.applying(to: QuoteBar.asCharacters(in: result)) }
 
@@ -279,7 +279,7 @@ class MarkdownRenderer {
             
         case .paragraph:
             if !context.isFirstParagraph {
-                result.append(NSAttributedString(string: "\n\n"))
+                result.endParagraph(blankLine: true)
             }
             context.isFirstParagraph = false
             
@@ -294,7 +294,7 @@ class MarkdownRenderer {
             
         case .heading:
             if !context.isFirstParagraph {
-                result.append(NSAttributedString(string: "\n\n"))
+                result.endParagraph(blankLine: true)
             }
             context.isFirstParagraph = false
             
@@ -329,12 +329,12 @@ class MarkdownRenderer {
             }
             
         case .blockquote, .alert:
-            result.append(NSAttributedString(string: context.isFirstParagraph ? "" : "\n\n"))
+            if !context.isFirstParagraph { result.endParagraph(blankLine: true) }
             result.append(quote(node, context: context, depth: depth))
 
         case .list:
             if !context.isFirstParagraph && context.listDepth == 0 {
-                result.append(NSAttributedString(string: "\n"))
+                result.endParagraph(blankLine: false)
             }
             context.isFirstParagraph = false
             context.listDepth += 1
@@ -373,7 +373,7 @@ class MarkdownRenderer {
 
         case .codeBlock:
             if !context.isFirstParagraph {
-                result.append(NSAttributedString(string: "\n\n"))
+                result.endParagraph(blankLine: true)
             }
             context.isFirstParagraph = false
             
@@ -407,7 +407,7 @@ class MarkdownRenderer {
             
         case .thematicBreak:
             if !context.isFirstParagraph {
-                result.append(NSAttributedString(string: "\n\n"))
+                result.endParagraph(blankLine: true)
             }
             context.isFirstParagraph = false
 
@@ -494,7 +494,7 @@ class MarkdownRenderer {
             
         case .table:
             if !context.isFirstParagraph {
-                result.append(NSAttributedString(string: "\n\n"))
+                result.endParagraph(blankLine: true)
             }
             context.isFirstParagraph = false
 

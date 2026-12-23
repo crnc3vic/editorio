@@ -201,6 +201,8 @@ final class CrashRecoveryManagerTests: XCTestCase {
         docs += workspace.documents
         XCTAssertEqual(workspace.documents.map(\.markdownContent), ["", "first", "second"])
         XCTAssertEqual(workspace.activeDocument?.markdownContent, "first")
+        workspace.documents.dropFirst().forEach(NSDocumentController.shared.addDocument)
+        CrashRecoveryManager.shared.tickForTesting()
         XCTAssertEqual(snapshotCount(), 2, "a second crash must not lose the text")
     }
 
