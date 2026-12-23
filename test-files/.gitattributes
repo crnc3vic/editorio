@@ -1,0 +1,2 @@
+# The bytes are the test: git must not change line ends.
+* -text

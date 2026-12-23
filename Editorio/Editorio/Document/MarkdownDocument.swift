@@ -515,7 +515,6 @@ class MarkdownDocument: NSDocument {
         // contents but skip markdown parsing + highlight pipelines that scale
         // poorly. The text view still renders via NSTextView.
         isLargeFileMode = fileSize > largeFileThreshold
-        memoryMappedFile = nil  // a reload may find a small file
 
         // **Bug 3 fix (2026-05-21):** Markdown documents above the
         // 10 MB ceiling are source-only — preview is hidden, no
@@ -585,6 +584,7 @@ class MarkdownDocument: NSDocument {
         // For files up to 50 MB, load entirely with encoding detection.
         // Use memory-mapped Data to avoid a redundant copy.
         let (content, encoding) = try FileEncodingDetector.decodeFile(at: url)
+        memoryMappedFile = nil  // a reload found a small file; one that fails keeps the mapped text
         fileEncoding = encoding
         lineEnding = EOLDetector.detect(in: content)
         
@@ -787,17 +787,8 @@ class MarkdownDocument: NSDocument {
             "size_bytes": String(_backingStorage.length),
         ])
         defer { PerfLogger.markEnd(saveID, "file_save") }
-        syncContentFromSourceView()
-        
-        let content = markdownContent
-        guard let data = FileEncodingDetector.encode(content, as: fileEncoding) ?? content.data(using: .utf8) else {
-            throw NSError(
-                domain: NSCocoaErrorDomain,
-                code: NSFileWriteUnknownError,
-                userInfo: [NSLocalizedDescriptionKey: "Unable to encode document content"]
-            )
-        }
-        
+        let data = try contentForDisk()
+
         #if DEBUG
         NSLog("[SAVE] write(to:ofType:) - writing %d bytes to %@", data.count, url.path)
         #endif
@@ -806,15 +797,16 @@ class MarkdownDocument: NSDocument {
     }
     
     /// Also override data(ofType:) as a fallback in case NSDocument calls it directly.
-    override func data(ofType typeName: String) throws -> Data {
-        syncContentFromSourceView()
-        
-        let content = markdownContent
-        // (Removed 2026-08-24, §7) A `#if DEBUG` NSLog here computed
-        // `content.count` — an O(n) grapheme count on the save path, now hit by
-        // every hash-triggered autosave (UX-03). `write(to:ofType:)` already
-        // logs the encoded byte count, which is the number that matters.
+    override func data(ofType typeName: String) throws -> Data { try contentForDisk() }
 
+    /// The bytes that a save writes.
+    private func contentForDisk() throws -> Data {
+        // A mapped file cannot be edited, and `markdownContent` is empty when it is not valid UTF-8:
+        // only the bytes of the file itself are sure to be the whole file.
+        if let memoryMappedFile { return try memoryMappedFile.unchangedBytes() }
+        syncContentFromSourceView()
+
+        let content = markdownContent
         guard let data = FileEncodingDetector.encode(content, as: fileEncoding) ?? content.data(using: .utf8) else {
             throw NSError(
                 domain: NSCocoaErrorDomain,
@@ -850,7 +842,7 @@ class MarkdownDocument: NSDocument {
     /// document. Without this guard, sync would overwrite the
     /// canonical 65 MB `markdownContent` with the 6.5 MB window —
     /// causing the next save to **truncate** the file on disk.
-    /// The mmap path keeps `markdownContent` as the canonical source;
+    /// The mapped file is the canonical source (`contentForDisk()`);
     /// no sync is needed because the editor cannot have produced edits.
     private func syncContentFromSourceView() {
         // Mmap (read-only windowed) mode never produces edits — skip sync.

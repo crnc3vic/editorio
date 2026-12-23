@@ -7,6 +7,13 @@
 
 import Foundation
 
+/// Why a save writes nothing.
+enum DocumentSaveError: Error, LocalizedError {
+    case changedOnDisk
+    var errorDescription: String? { "Another app changed the file while it was open. Nothing was saved." }
+    var recoverySuggestion: String? { "Close the file and open it again to see the new version." }
+}
+
 enum DocumentLoadError: Error, LocalizedError {
     case binaryFile, nulBytes
     /// NUL bytes in a file without a UTF-16/32 byte-order mark: text editors
