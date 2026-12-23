@@ -137,6 +137,8 @@ final class FormatCommandTests: WindowTestCase {
 
     /// The search for a shortcut must not ask macOS for the recent files: that can block for minutes.
     func test_recentFiles_areNotLoadedForAShortcut() throws {
+        // A delegate that does not answer this gets its menu filled at each ⌘ key, though not without a screen.
+        XCTAssertTrue(RecentFilesMenu.shared.responds(to: #selector(NSMenuDelegate.menuHasKeyEquivalent(_:for:target:action:))))
         let bar = NSMenu(), recent = NSMenu()
         recent.delegate = RecentFilesMenu.shared
         bar.addItem(withTitle: "Recent", action: nil, keyEquivalent: "").submenu = recent
