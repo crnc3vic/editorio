@@ -696,6 +696,8 @@ class MarkdownDocument: NSDocument {
     }
 
     override func save(_ sender: Any?) {
+        // A mapped file is read-only: there is nothing to write while it is in its place.
+        if isMemoryMappedMode, let url = fileURL, FileManager.default.fileExists(atPath: url.path) { return }
         // Sync content from source view before any save operation
         syncContentFromSourceView()
         save(withDelegate: self, didSave: #selector(document(_:didSave:contextInfo:)), contextInfo: nil)
@@ -787,17 +789,8 @@ class MarkdownDocument: NSDocument {
             "size_bytes": String(_backingStorage.length),
         ])
         defer { PerfLogger.markEnd(saveID, "file_save") }
-        syncContentFromSourceView()
-        
-        let content = markdownContent
-        guard let data = FileEncodingDetector.encode(content, as: fileEncoding) ?? content.data(using: .utf8) else {
-            throw NSError(
-                domain: NSCocoaErrorDomain,
-                code: NSFileWriteUnknownError,
-                userInfo: [NSLocalizedDescriptionKey: "Unable to encode document content"]
-            )
-        }
-        
+        let data = try dataForSaving()
+
         #if DEBUG
         NSLog("[SAVE] write(to:ofType:) - writing %d bytes to %@", data.count, url.path)
         #endif
@@ -807,14 +800,15 @@ class MarkdownDocument: NSDocument {
     
     /// Also override data(ofType:) as a fallback in case NSDocument calls it directly.
     override func data(ofType typeName: String) throws -> Data {
-        syncContentFromSourceView()
-        
-        let content = markdownContent
-        // (Removed 2026-08-24, §7) A `#if DEBUG` NSLog here computed
-        // `content.count` — an O(n) grapheme count on the save path, now hit by
-        // every hash-triggered autosave (UX-03). `write(to:ofType:)` already
-        // logs the encoded byte count, which is the number that matters.
+        try dataForSaving()
+    }
 
+    /// The bytes that a save writes. The text of a mapped file is never in memory as a whole,
+    /// so its bytes come from the file itself.
+    private func dataForSaving() throws -> Data {
+        if let memoryMappedFile { return memoryMappedFile.data }
+        syncContentFromSourceView()
+        let content = markdownContent
         guard let data = FileEncodingDetector.encode(content, as: fileEncoding) ?? content.data(using: .utf8) else {
             throw NSError(
                 domain: NSCocoaErrorDomain,
@@ -824,7 +818,7 @@ class MarkdownDocument: NSDocument {
         }
         return data
     }
-    
+
     /// Syncs the latest content from the source view editor if it's currently visible.
     /// With the WorkspaceController architecture, a document opened
     /// via the workspace has no `windowControllers` (suppressed). In

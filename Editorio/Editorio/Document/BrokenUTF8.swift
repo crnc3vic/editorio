@@ -14,7 +14,8 @@ enum BrokenUTF8 {
 
     /// Each invalid byte b (0x80–0xFF) becomes the private-use character
     /// U+F700 + b, so the damaged bytes show as marks, every valid character
-    /// stays intact, and a save writes the original bytes back.
+    /// stays intact, and a save writes the original bytes back. A valid character
+    /// from that same range would be taken for a mark, so its bytes get marks too.
     static func decodeKeepingBytes(_ data: Data) -> String {
         var scalars = String.UnicodeScalarView()
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
@@ -24,7 +25,7 @@ enum BrokenUTF8 {
                 let lead = bytes[i]
                 if lead < 0x80 { scalars.append(Unicode.Scalar(lead)); i += 1; continue }
                 let length = sequenceLength(bytes, at: i)
-                if length > 1 {
+                if length > 1, !isMark(bytes, at: i) {
                     var decoder = UTF8()
                     var iterator = UnsafeBufferPointer(rebasing: bytes[i..<i + length]).makeIterator()
                     if case .scalarValue(let scalar) = decoder.decode(&iterator) { scalars.append(scalar) }
@@ -36,6 +37,11 @@ enum BrokenUTF8 {
             }
         }
         return String(scalars)
+    }
+
+    /// U+F780–U+F7FF: EF 9E 80 to EF 9F BF.
+    private static func isMark(_ b: UnsafeBufferPointer<UInt8>, at i: Int) -> Bool {
+        b[i] == 0xEF && (b[i + 1] == 0x9E || b[i + 1] == 0x9F)
     }
 
     /// The inverse of `decodeKeepingBytes`.

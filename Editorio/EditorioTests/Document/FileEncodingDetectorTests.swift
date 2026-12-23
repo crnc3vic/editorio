@@ -164,7 +164,7 @@ final class FileEncodingDetectorTests: XCTestCase {
             return XCTFail("UTF-16LE BOM decode returned nil")
         }
         XCTAssertEqual(decoded, text)
-        XCTAssertEqual(encoding, .utf16LittleEndian)
+        XCTAssertEqual(FileEncodingDetector.displayName(encoding), "UTF-16 LE")
         XCTAssertFalse(decoded.hasPrefix("\u{FEFF}"), "U+FEFF must be stripped")
     }
 
@@ -175,7 +175,7 @@ final class FileEncodingDetectorTests: XCTestCase {
             return XCTFail("UTF-16BE BOM decode returned nil")
         }
         XCTAssertEqual(decoded, text)
-        XCTAssertEqual(encoding, .utf16BigEndian)
+        XCTAssertEqual(FileEncodingDetector.displayName(encoding), "UTF-16 BE")
         XCTAssertFalse(decoded.hasPrefix("\u{FEFF}"), "U+FEFF must be stripped")
     }
 
@@ -268,5 +268,61 @@ final class FileEncodingDetectorTests: XCTestCase {
         XCTAssertEqual(decoded, text, "URL read path must decode GBK correctly")
         XCTAssertEqual(decoded.filter { $0 == "\n" }.count, 2,
                        "Both lines must be present after reading from disk")
+    }
+
+    // MARK: - A save without a change gives the same bytes
+
+    private func assertRoundTrip(_ data: Data, _ text: String?, _ name: String, line: UInt = #line) {
+        guard let (content, encoding) = FileEncodingDetector.decode(data) else { return XCTFail("decode failed", line: line) }
+        if let text { XCTAssertTrue((content as NSString).isEqual(to: text), "read \(content.debugDescription)", line: line) }
+        XCTAssertEqual(FileEncodingDetector.displayName(encoding), name, line: line)
+        XCTAssertEqual(FileEncodingDetector.encode(content, as: encoding), data, line: line)
+    }
+
+    func test_utf8Mark_isWrittenBack() {
+        let mark = Data([0xEF, 0xBB, 0xBF])
+        assertRoundTrip(mark + Data("# Titel ü\r\n".utf8), "# Titel ü\r\n", "UTF-8 with BOM")
+        assertRoundTrip(mark, "", "UTF-8 with BOM")
+        assertRoundTrip(mark + mark + Data("two".utf8), "\u{FEFF}two", "UTF-8 with BOM")
+    }
+
+    func test_utf32_opensByItsMark() {
+        let text = "編 😀 ü\n"
+        assertRoundTrip(Data([0xFF, 0xFE, 0, 0]) + text.data(using: .utf32LittleEndian)!, text, "UTF-32 LE")
+        assertRoundTrip(Data([0, 0, 0xFE, 0xFF]) + text.data(using: .utf32BigEndian)!, text, "UTF-32 BE")
+        XCTAssertFalse(BinaryDetector.isBinary(Data([0, 0, 0xFE, 0xFF, 0, 0, 0, 0x41])))
+    }
+
+    func test_damagedUTF16_keepsItsBytes() {
+        let mark = Data([0xFF, 0xFE]), text = "a😀\n".data(using: .utf16LittleEndian)!
+        assertRoundTrip(mark + text + Data([0x78]), "a😀\n", "UTF-16 LE (invalid bytes)")
+        assertRoundTrip(mark + Data([0x3D, 0xD8]) + text, nil, "UTF-16 LE (invalid bytes)")
+        let ownMark = "\u{10F001}".data(using: .utf16LittleEndian)!
+        assertRoundTrip(mark + ownMark + Data([0x00, 0xDC]) + text, nil, "UTF-16 LE (invalid bytes)")
+        assertRoundTrip(Data([0xFE, 0xFF, 0xD8, 0x3D, 0x00, 0x41, 0x42]), nil, "UTF-16 BE (invalid bytes)")
+    }
+
+    func test_damagedUTF8_withAPrivateUseCharacter_keepsItsBytes() {
+        assertRoundTrip(Data("日本語 \u{F7E9} ".utf8) + Data([0xE9]) + Data(" 日本語".utf8), nil, "UTF-8 (invalid bytes)")
+    }
+
+    // MARK: - Encodings that the system takes for others
+
+    private func encoding(_ value: CFStringEncodings) -> String.Encoding {
+        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(value.rawValue)))
+    }
+
+    func test_oldEncodings_areTold() throws {
+        let russian = "Все люди рождаются свободными и равными в своём достоинстве и правах.\n"
+        let hebrew = "כל בני אדם נולדו בני חורין ושווים בערכם ובזכויותיהם.\n"
+        let french = "Tous les êtres humains naissent libres et égaux en dignité et en droits. Ils sont doués de raison, à côté du château.\n"
+        for (text, wanted) in [(russian, encoding(.KOI8_R)), (russian, .windowsCP1251), (hebrew, encoding(.windowsHebrew)),
+                               (french, .macOSRoman), ("日本語のテキスト abc\n", .iso2022JP)] {
+            let data = try XCTUnwrap(text.data(using: wanted))
+            let (content, _) = try XCTUnwrap(FileEncodingDetector.decode(data))
+            XCTAssertEqual(content, text)
+        }
+        let (content, _) = try XCTUnwrap(FileEncodingDetector.decode(try XCTUnwrap(french.data(using: .windowsCP1252))))
+        XCTAssertEqual(content, french)
     }
 }

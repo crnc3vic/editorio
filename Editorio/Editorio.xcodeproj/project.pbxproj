@@ -32,6 +32,8 @@
 		001000000000000000000003 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000003 /* MarkdownDocument.swift */; };
 		001000000000000000000BE8 /* MarkdownDocument+ExternalChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000BE8 /* MarkdownDocument+ExternalChanges.swift */; };
 		0010000000000000000009F0 /* FileEncodingDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0020000000000000000009F0 /* FileEncodingDetector.swift */; };
+		F2DDC862411F93C9BC71967F /* SingleByteGuess.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1DDC862411F93C9BC71967F /* SingleByteGuess.swift */; };
+		F24E59996B44CDF41D7102F5 /* MarkedUnicode.swift in Sources */ = {isa = PBXBuildFile; fileRef = F14E59996B44CDF41D7102F5 /* MarkedUnicode.swift */; };
 		001000000000000000000004 /* DocumentWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000004 /* DocumentWindowController.swift */; };
 		001000000000000000000BE5 /* DocumentWindowController+Save.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000BE5 /* DocumentWindowController+Save.swift */; };
 		001000000000000000000005 /* ContentContainerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000005 /* ContentContainerViewController.swift */; };
@@ -472,6 +474,8 @@
 		002000000000000000000003 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
 		002000000000000000000BE8 /* MarkdownDocument+ExternalChanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MarkdownDocument+ExternalChanges.swift"; sourceTree = "<group>"; };
 		0020000000000000000009F0 /* FileEncodingDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileEncodingDetector.swift; sourceTree = "<group>"; };
+		F1DDC862411F93C9BC71967F /* SingleByteGuess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SingleByteGuess.swift; sourceTree = "<group>"; };
+		F14E59996B44CDF41D7102F5 /* MarkedUnicode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkedUnicode.swift; sourceTree = "<group>"; };
 		002000000000000000000004 /* DocumentWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentWindowController.swift; sourceTree = "<group>"; };
 		002000000000000000000BE5 /* DocumentWindowController+Save.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DocumentWindowController+Save.swift"; sourceTree = "<group>"; };
 		002000000000000000000005 /* ContentContainerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentContainerViewController.swift; sourceTree = "<group>"; };
@@ -960,6 +964,8 @@
 				00200000000000000000C069 /* MarkdownDocument+InlineImages.swift */,
 				002000000000000000000BE8 /* MarkdownDocument+ExternalChanges.swift */,
 				0020000000000000000009F0 /* FileEncodingDetector.swift */,
+				F1DDC862411F93C9BC71967F /* SingleByteGuess.swift */,
+				F14E59996B44CDF41D7102F5 /* MarkedUnicode.swift */,
 				91D61A8E3C672109A6F8190E /* MarkdownDocument+EditedState.swift */,
 			);
 			path = Document;
@@ -1727,6 +1733,8 @@
 				001000000000000000000003 /* MarkdownDocument.swift in Sources */,
 				001000000000000000000BE8 /* MarkdownDocument+ExternalChanges.swift in Sources */,
 				0010000000000000000009F0 /* FileEncodingDetector.swift in Sources */,
+				F2DDC862411F93C9BC71967F /* SingleByteGuess.swift in Sources */,
+				F24E59996B44CDF41D7102F5 /* MarkedUnicode.swift in Sources */,
 				001000000000000000000004 /* DocumentWindowController.swift in Sources */,
 				001000000000000000000BE5 /* DocumentWindowController+Save.swift in Sources */,
 				001000000000000000000005 /* ContentContainerViewController.swift in Sources */,
