@@ -15,7 +15,7 @@ enum PreviewZoom {
     @MainActor static func reload(_ view: EditorTextView, with content: NSAttributedString, at level: CGFloat,
                        isCurrent: @escaping () -> Bool) {
         // Read now: by the time the fonts are scaled the frame may have moved.
-        let top = view.stableGeometry?.topLineOffset(evenAtBottom: true)
+        let top = view.stableGeometry?.keptOrTopLineOffset()
         DispatchQueue.global(qos: .userInitiated).async {
             let zoomed = scaled(content, by: level)
             DispatchQueue.main.async { [weak view] in

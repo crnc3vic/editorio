@@ -540,22 +540,10 @@ final class TabBarView: NSView {
     // MARK: Drag & Drop — Finder files (spec §4 of original)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: nil) {
-            return .copy
-        }
-        return []
+        FileDrop.holdsFiles(sender) ? .copy : []
     }
 
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],
-              !urls.isEmpty else {
-            return false
-        }
-        for url in urls {
-            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
-        }
-        return true
-    }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { FileDrop.open(sender, in: window) }
 
     // MARK: Accessibility
 

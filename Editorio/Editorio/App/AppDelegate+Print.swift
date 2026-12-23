@@ -37,13 +37,11 @@ extension AppDelegate {
         return wc.workspace.activeDocument ?? (wc.document as? MarkdownDocument)
     }
 
-    /// File > Export as PDF… (⇧⌘E). AppKit's own PDF flow, on the visible tab.
-    /// `windowForSheet` falls back to the main window for a tab document that
-    /// owns no window controller, so the panel still attaches as a sheet.
+    /// File > Export as PDF… (⇧⌘E), on the visible tab.
     /// Preview images still undecoded are decoded off the main thread first (#68).
     @objc func handleExportPDFMenuClick(_ sender: Any?) {
         guard let doc = keyWorkspaceDocument() else { return }
-        withImageAccess(doc, verb: "Export") { doc.withInlineImagesReady { $0.saveToPDF(sender) } }
+        withImageAccess(doc, verb: "Export") { if let window = NSApp.keyWindow { PDFExport(doc, in: window).ask() } }
     }
 
     /// File > Print… (⌥⌘P), on the visible tab.

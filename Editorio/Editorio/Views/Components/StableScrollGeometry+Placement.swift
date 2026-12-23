@@ -185,8 +185,15 @@ extension StableScrollGeometry {
         guard clip.minY > 0.5, evenAtBottom || clip.maxY < textView.frame.height - 0.5 else { return nil }
         let textLayout = textView.textKit2LayoutManager
         guard let content = textLayout.textContentManager,
-              let fragment = textLayout.textLayoutFragment(for: CGPoint(x: 0, y: clip.minY - insetY)) else { return nil }
+              let fragment = textLayout.textLayoutFragment(for: CGPoint(x: 0, y: clip.minY - insetY + 1)) else { return nil }
         return content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+    }
+
+    /// `topLineOffset`, or the line that a change still under way will put at the top:
+    /// until then the layout shows another place.
+    func keptOrTopLineOffset() -> Int? {
+        if let widthAnchor, isRebuilding || now() - widthChangedAt <= 1 { return widthAnchor }
+        return topLineOffset(evenAtBottom: true)
     }
 
     /// Place the anchored line at the clip top; `final` once the model of the

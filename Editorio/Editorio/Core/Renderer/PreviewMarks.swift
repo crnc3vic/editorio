@@ -25,6 +25,15 @@ extension NSMutableAttributedString {
         if isTopLevel { marks[.editorioHeadingAnchor] = title }
         addAttributes(marks, range: NSRange(location: location, length: 1))
     }
+
+    /// Ends the last paragraph. The line break has the style of its paragraph: a text view gives it that anyway,
+    /// one after another on the main thread, and a million of them take minutes.
+    func endParagraph(blankLine: Bool) {
+        let isOpen = length > 0 && mutableString.character(at: length - 1) != 0x0A  // a table ends its last row itself
+        let style = isOpen ? attribute(.paragraphStyle, at: length - 1, effectiveRange: nil) : nil
+        append(NSAttributedString(string: "\n", attributes: style.map { [.paragraphStyle: $0] }))
+        if blankLine { append(NSAttributedString(string: "\n")) }
+    }
 }
 
 /// Compared by identity, so two equal code blocks in a row stay two blocks.

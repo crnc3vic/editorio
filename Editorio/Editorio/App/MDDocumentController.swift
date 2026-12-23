@@ -202,8 +202,17 @@ class MDDocumentController: NSDocumentController {
                 completionHandler(existingDoc, true, nil)
                 return
             }
-            // Already open globally (e.g. in another window's
-            // workspace) — adopt it into this workspace.
+            // Open in another window: show it there. One document in two
+            // windows would have two editors on one text.
+            if let existingDoc = document(for: url) as? MarkdownDocument,
+               let other = NSApp.windows.lazy.compactMap({ $0.windowController as? DocumentWindowController })
+                .first(where: { $0.workspace.index(of: existingDoc) != nil }) {
+                other.workspace.open(existingDoc)
+                other.window?.makeKeyAndOrderFront(nil)
+                completionHandler(existingDoc, true, nil)
+                return
+            }
+            // Open, but in no window — adopt it into this workspace.
             if let existingDoc = document(for: url) as? MarkdownDocument {
                 workspace.open(existingDoc)
                 completionHandler(existingDoc, true, nil)

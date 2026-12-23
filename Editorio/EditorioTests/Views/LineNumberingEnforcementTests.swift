@@ -108,6 +108,10 @@ final class LineNumberingEnforcementTests: XCTestCase {
             // Plugins, Format commands and reloads: one replacement between
             // `shouldChangeText` and `didChangeText`, the path that typing takes.
             "Editorio/Editorio/Views/SourceViewController+Replace.swift",
+            // The same path, for Replace All and the keys that work on whole lines.
+            "Editorio/Editorio/Views/Components/LineEditing.swift",
+            // Preview only, like PreviewViewController.swift.
+            "Editorio/Editorio/Views/PreviewViewController+Zoom.swift",
         ]
 
         let repoRoot = Self.repoRoot().path

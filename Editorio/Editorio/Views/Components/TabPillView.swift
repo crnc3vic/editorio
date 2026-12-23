@@ -158,7 +158,7 @@ final class TabPillView: NSView {
         setupConstraints()
         applyTheme()
         toolTip = (kind.tabModel?.tooltip)
-        setAccessibilityRole(.button)
+        titleLabel.cell?.setAccessibilityElement(false)  // the pill says it
         updateAccessibility()
     }
 
@@ -615,23 +615,6 @@ final class TabPillView: NSView {
             delegate?.tabPillView(self, didCloseTabsToRightOf: tab)
         } else {
             delegate?.tabPillView(self, didCloseTab: tab)
-        }
-    }
-
-    // MARK: Accessibility
-
-    private func updateAccessibility() {
-        switch kind {
-        case .tab(let tab):
-            var components: [String] = ["Tab", tab.title]
-            if tab.isDirty { components.append("dirty") }
-            components.append(isActive ? "active" : "inactive")
-            setAccessibilityLabel(components.joined(separator: ", "))
-        case .modeToggle(let mode):
-            let modeName = (mode == .preview) ? "Preview" : "Source"
-            // Spec §16: "Display mode, Source, selected" pattern.
-            let state = isActive ? "selected" : "not selected"
-            setAccessibilityLabel("Display mode, \(modeName), \(state)")
         }
     }
 

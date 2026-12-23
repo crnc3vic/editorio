@@ -174,6 +174,9 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     // MARK: - Properties
     
     private(set) var scrollView: NSScrollView!
+    private weak var shownDocument: MarkdownDocument?
+    /// Where the reader was in the documents of the other tabs.
+    private let places = NSMapTable<MarkdownDocument, PreviewPlace.Box>.weakToStrongObjects()
     private(set) var textView: NSTextView!
 
     /// EditorTextView used for large file preview (TextKit 2 viewport rendering).
@@ -184,10 +187,10 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     
     weak var minimapView: MinimapView?
     
-    private(set) var zoomLevel: CGFloat = 1.0
-    private let minZoom: CGFloat = 0.5
-    private let maxZoom: CGFloat = 3.0
-    private let zoomStep: CGFloat = 0.1
+    var zoomLevel: CGFloat = 1.0
+    let minZoom: CGFloat = 0.5
+    let maxZoom: CGFloat = 3.0
+    let zoomStep: CGFloat = 0.1
     
     /// Loading indicator shown while async preview rendering is in
     /// flight for large files. Created lazily on first use; sits in
@@ -360,6 +363,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         // Create text view
         let copyTextView = PlainTextCopyTextView(frame: .zero, textContainer: textContainer)
         textView = copyTextView
+        textView.setAccessibilityLabel("Preview")
         textView.isEditable = false
         textView.isSelectable = true   // Allow text selection for natural copy/paste
         textView.isRichText = true
@@ -499,6 +503,14 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
             return
         }
         displayedContentHash = contentHash
+        let document = (parent as? ContentContainerViewController)?.sourceViewController?.activeDocument
+        var place = PreviewPlace(of: visibleTextView)
+        if let document, document !== shownDocument {
+            if let shownDocument { places.setObject(place.map(PreviewPlace.Box.init), forKey: shownDocument) }
+            place = (places.object(forKey: document) ?? nil)?.place
+            SplitAnchorScroll.writeAbsoluteY(0, to: visibleTextView.enclosingScrollView ?? scrollView)
+        }
+        shownDocument = document
         hasChosenPlace = false
         hover.contentDidChange()
 
@@ -514,6 +526,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         if PreviewTextBackend.usesTextKit2(trimmedLength: trimmed.length) {
             unzoomedContent = LongParagraphs.split(trimmed)  // a paragraph is laid out and drawn whole
             activateLargePreview(with: applyZoom(to: unzoomedContent!), keepingTopLine: recolour)  // zoom holds
+            if !recolour, let large = largePreviewTextView { place?.restore(in: large) }
             return
         }
         // Store unzoomed content for efficient zoom changes
@@ -532,6 +545,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         settleImageLayout(in: zoomedContent)
         
         updateMargins()
+        place?.restore(in: textView)
         
         // Push content to minimap with current dimensions.
         DispatchQueue.main.async { [weak self] in
@@ -656,57 +670,8 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     }
     
     // MARK: - Zoom
-    
-    func zoomIn() {
-        setZoom(zoomLevel + zoomStep)
-    }
-    
-    func zoomOut() {
-        setZoom(zoomLevel - zoomStep)
-    }
-    
-    func resetZoom() {
-        setZoom(1.0)
-    }
-    
-    func setZoom(_ newZoom: CGFloat) {
-        let clampedZoom = max(minZoom, min(maxZoom, newZoom))
-        guard clampedZoom != zoomLevel else { return }
-        
-        zoomLevel = clampedZoom
-        updateMargins()
-        
-        // Re-apply zoom to cached unzoomed content
-        if let unzoomed = unzoomedContent, let large = largePreviewTextView {
-            // The shown (large-file) preview, not the hidden small-file text view
-            // (zooming that one laid out the whole document: 3–14 s per key).
-            PreviewZoom.reload(large, with: unzoomed, at: clampedZoom) { [weak self] in
-                self?.unzoomedContent === unzoomed && self?.zoomLevel == clampedZoom
-            }
-        } else if let unzoomed = unzoomedContent {
-            let zoomedContent = applyZoom(to: unzoomed)
-            
-            // Preserve scroll position relative to content
-            let scrollRatio = scrollView.contentView.bounds.origin.y / max(1, textView.frame.height - scrollView.contentView.bounds.height)
-            
-            textView.textStorage?.beginEditing()
-            textView.textStorage?.setAttributedString(zoomedContent)
-            textView.textStorage?.endEditing()
-            
-            // Restore scroll position
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                let newMaxScroll = max(0, self.textView.frame.height - self.scrollView.contentView.bounds.height)
-                let newScrollY = scrollRatio * newMaxScroll
-                // SCROLL-KERNEL-EXEMPT: preview text view, not the source editor's kernel scroll view
-                self.scrollView.contentView.bounds.origin.y = newScrollY
-            }
-        }
-        
-        NotificationCenter.default.post(name: .zoomLevelDidChange, object: self, userInfo: ["zoomLevel": zoomLevel])
-    }
-    
-    private func applyZoom(to attributedString: NSAttributedString) -> NSAttributedString {
+
+    func applyZoom(to attributedString: NSAttributedString) -> NSAttributedString {
         PreviewZoom.scaled(attributedString, by: zoomLevel)
     }
 

@@ -164,15 +164,15 @@ final class FindMenuStructureTests: XCTestCase {
                         "⌘F (Find) must NOT use ⌥; that is reserved for Find and Replace")
     }
 
-    func test_findMenuItem_action_isToggleEditorioFindBar() {
+    func test_findMenuItem_action_showsTheFindBar() {
         guard let item = findMenu.items.first(where: { $0.title == "Find…" }) else {
             XCTFail("Find… menu item should exist")
             return
         }
         XCTAssertEqual(
             item.action,
-            #selector(DocumentWindowController.toggleEditorioFindBar(_:)),
-            "⌘F must toggle the custom EditorioFindBar"
+            #selector(DocumentWindowController.showEditorioFindBar(_:)),
+            "⌘F must show the custom EditorioFindBar"
         )
     }
 
