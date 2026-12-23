@@ -7,6 +7,7 @@
 // The index enables O(1) lookup of which blocks are visible in a given byte range,
 // which is the foundation for viewport-scoped parsing and rendering.
 
+use crate::line_ends::cr_as_lf;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 /// The kind of markdown block element.
@@ -59,7 +60,8 @@ impl BlockIndex {
             | Options::ENABLE_STRIKETHROUGH
             | Options::ENABLE_TASKLISTS;
 
-        let parser = Parser::new_ext(source, options);
+        let source = cr_as_lf(source);
+        let parser = Parser::new_ext(&source, options);
         let mut entries = Vec::with_capacity(source.len() / 100); // ~100 bytes per block estimate
         let mut block_stack: Vec<(BlockKind, usize)> = Vec::with_capacity(16);
 

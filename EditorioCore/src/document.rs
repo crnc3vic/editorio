@@ -175,6 +175,12 @@ impl Document {
         Ok(rope.slice(start_char..end_char).to_string())
     }
 
+    /// The start of the character that holds this byte: `text_in_byte_range` begins there.
+    pub fn char_start(&self, byte_offset: usize) -> usize {
+        let rope = self.rope.read().unwrap();
+        rope.char_to_byte(rope.byte_to_char(byte_offset.min(rope.len_bytes())))
+    }
+
     /// Extracts text for the given line range (0-based, half-open).
     pub fn text_in_line_range(
         &self,

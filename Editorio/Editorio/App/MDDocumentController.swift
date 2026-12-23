@@ -176,6 +176,17 @@ class MDDocumentController: NSDocumentController {
             .lazy.compactMap { ($0?.windowController as? DocumentWindowController)?.workspace }.first
     }
 
+    /// NSDocument cannot save through a symbolic link, and looks at the date of the link and not of the
+    /// file: a document is always the file behind it. A link to a folder on the way is no problem.
+    private static func fileBehindLink(_ url: URL) -> URL {
+        let isLink = (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
+        return isLink ? url.resolvingSymlinksInPath() : url
+    }
+
+    override func makeDocument(withContentsOf url: URL, ofType typeName: String) throws -> NSDocument {
+        try super.makeDocument(withContentsOf: Self.fileBehindLink(url), ofType: typeName)
+    }
+
     /// Opens a document. Phase 9: when an active workspace exists,
     /// route the document into it (in-window tab) instead of
     /// spinning up a fresh `NSWindow`. The new tab "slides into the
@@ -191,6 +202,7 @@ class MDDocumentController: NSDocumentController {
         NSLog("[OPEN] openDocument(withContentsOf: %@, display: %@) CALLED",
               url.lastPathComponent, displayDocument ? "true" : "false")
         #endif
+        let url = Self.fileBehindLink(url)
 
         // Workspace path (Phase 9).
         if let workspace = activeWorkspace() {

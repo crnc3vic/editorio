@@ -254,8 +254,34 @@ class MarkdownParser {
     
     /// - Parameter depth: levels from the document, which is 1.
     private static func convertNode(_ node: UnsafeMutablePointer<cmark_node>, depth: Int) -> MarkdownAST {
-        MarkdownAST(type: mapNodeType(cmark_node_get_type(node), node: node), content: getNodeContent(node),
-                    children: nestedChildren(of: node, depth: depth).map { convertNode($0, depth: depth + 1) })
+        var children = nestedChildren(of: node, depth: depth).map { convertNode($0, depth: depth + 1) }
+        switch cmark_node_get_type(node) {
+        case CMARK_NODE_FOOTNOTE_REFERENCE:
+            // cmark has put the number of the note in place of its name.
+            let mark = superscript(cmark_node_get_literal(node).map { String(cString: $0) } ?? "")
+            let before = cmark_node_previous(node)
+            let isSecond = before.map { cmark_node_get_type($0) == CMARK_NODE_FOOTNOTE_REFERENCE } ?? false
+            return MarkdownAST(type: .text, content: MarkdownContent(literal: (isSecond ? "\u{2009}" : "") + mark))
+        case CMARK_NODE_FOOTNOTE_DEFINITION:
+            // The notes are at the end of the document, in the order of their numbers.
+            var number = 1, note = node
+            while let before = cmark_node_previous(note), cmark_node_get_type(before) == CMARK_NODE_FOOTNOTE_DEFINITION { number += 1; note = before }
+            let mark = MarkdownAST(type: .text, content: MarkdownContent(literal: superscript(String(number)) + " "))
+            if let first = children.first, first.type == .paragraph {
+                children[0] = MarkdownAST(type: .paragraph, content: first.content, children: [mark] + first.children)
+            } else {
+                children.insert(MarkdownAST(type: .paragraph, children: [mark]), at: 0)
+            }
+            return MarkdownAST(type: .unknown, children: children)
+        default:
+            break
+        }
+        return MarkdownAST(type: mapNodeType(cmark_node_get_type(node), node: node), content: getNodeContent(node), children: children)
+    }
+
+    /// Same digits as `tree/footnotes.rs` in the Rust core.
+    private static func superscript(_ number: String) -> String {
+        String(number.map { $0.wholeNumberValue.map { Array("⁰¹²³⁴⁵⁶⁷⁸⁹")[$0] } ?? $0 })
     }
 
     static func mapNodeType(_ cmarkType: cmark_node_type, node: UnsafeMutablePointer<cmark_node>) -> MarkdownNodeType {

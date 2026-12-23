@@ -16,6 +16,7 @@ pub mod block_index;
 pub mod document;
 pub mod ffi;
 pub mod highlighter;
+pub mod line_ends;
 mod md_fences;
 pub mod parser;
 pub mod plugins;

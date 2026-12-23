@@ -134,4 +134,19 @@ final class FormatCommandTests: WindowTestCase {
         RecentFilesMenu.shared.fill(menu, with: [])
         XCTAssertEqual(menu.items.map(\.title), ["Clear Menu"])
     }
+
+    /// The search for a shortcut must not ask macOS for the recent files: that can block for minutes.
+    func test_recentFiles_areNotLoadedForAShortcut() throws {
+        // A delegate that does not answer this gets its menu filled at each ⌘ key, though not without a screen.
+        XCTAssertTrue(RecentFilesMenu.shared.responds(to: #selector(NSMenuDelegate.menuHasKeyEquivalent(_:for:target:action:))))
+        let bar = NSMenu(), recent = NSMenu()
+        recent.delegate = RecentFilesMenu.shared
+        bar.addItem(withTitle: "Recent", action: nil, keyEquivalent: "").submenu = recent
+        _ = bar.performKeyEquivalent(with: try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13)))
+        XCTAssertTrue(recent.items.isEmpty)
+        RecentFilesMenu.shared.menuNeedsUpdate(recent)
+        XCTAssertEqual(recent.items.last?.title, "Clear Menu", "opening the menu fills it")
+    }
 }
