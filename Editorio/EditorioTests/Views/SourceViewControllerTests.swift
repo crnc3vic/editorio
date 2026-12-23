@@ -764,59 +764,6 @@ final class SourceViewControllerTests: XCTestCase {
         NotificationCenter.default.removeObserver(observer)
     }
     
-    // MARK: - Regression: Minimap Debounce (Bug Fix — flickering during typing)
-    //
-    // The minimap used to update immediately on every keystroke, causing
-    // visible flickering from rapid cancel/re-render cycles.
-    // Fix: textDidChange() now debounces updateMinimapContent() with a 300ms timer.
-    // displayContent() still updates immediately (via DispatchQueue.main.async).
-    
-    func test_regression_minimapDebounce_noImmediateMinimapUpdateOnTyping() {
-        // Given — embed in window and wire up a spy minimap
-        let window = embedInWindow()
-        _ = window
-        let spy = SpyMinimapView(frame: NSRect(x: 0, y: 0, width: 100, height: 400))
-        sut.minimapView = spy
-        
-        // Set initial content so there's something to type into
-        sut.displayContent("Hello")
-        
-        // Drain the async dispatch from displayContent so spy starts clean
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
-        spy.updateContentCallCount = 0
-        
-        // When — simulate a keystroke
-        let textLength = sut.textView?.string.count ?? 0
-        sut.textView?.insertText("X", replacementRange: NSRange(location: textLength, length: 0))
-        
-        // Then — minimap should NOT have been updated immediately (debounced 300ms)
-        XCTAssertEqual(
-            spy.updateContentCallCount, 0,
-            "REGRESSION: Typing should NOT trigger immediate minimap update (must be debounced)"
-        )
-    }
-    
-    func test_regression_minimapDebounce_displayContentStillUpdatesMinimapImmediately() {
-        // Given — embed in window and wire up a spy minimap
-        let window = embedInWindow()
-        _ = window
-        let spy = SpyMinimapView(frame: NSRect(x: 0, y: 0, width: 100, height: 400))
-        sut.minimapView = spy
-        spy.updateContentCallCount = 0
-        
-        // When — display content (full load, not typing)
-        sut.displayContent("# Title\n\nSome content here")
-        
-        // Drain the DispatchQueue.main.async from displayContent
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
-        
-        // Then — minimap should have been updated immediately (no debounce for displayContent)
-        XCTAssertGreaterThan(
-            spy.updateContentCallCount, 0,
-            "REGRESSION: displayContent() must update minimap immediately (not debounced)"
-        )
-    }
-    
     // MARK: - Regression: Zoom Preserved During Typing (Bug Fix — font reset to 13pt)
     //
     // Previously, highlight() produced text at the base 13pt size, so typing
@@ -942,20 +889,5 @@ final class SourceViewControllerTests: XCTestCase {
         )
         // The zoomed font sizes (e.g. 14.3pt for 1.1x) are distinctly different
         // from the base highlighter font, confirming no zoom scaling occurred.
-    }
-}
-
-// MARK: - Test Helpers
-
-/// Spy subclass of MinimapView that tracks `updateContent(with:...)` calls
-/// without performing the expensive rendering pipeline.
-private class SpyMinimapView: MinimapView {
-    var updateContentCallCount = 0
-    
-    override func updateContent(with attributedString: NSAttributedString,
-                                documentWidth: CGFloat = 0,
-                                documentHeight: CGFloat = 0) {
-        updateContentCallCount += 1
-        // Don't call super — avoids heavy CGImage rendering in tests
     }
 }

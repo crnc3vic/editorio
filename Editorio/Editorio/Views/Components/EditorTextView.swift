@@ -89,6 +89,8 @@ final class EditorTextView: NSTextView, NSTextStorageDelegate {
     var stableGeometry: StableScrollGeometry?
 
     var viewportObservers: [() -> Void] = []
+    /// AppKit lays the text out now: a move of the clip is its own, not the reader's.
+    private(set) var isLayingOut = false
     private var isNotifyingViewport = false
     private var viewportNotifyQueued = false
     /// True while `replaceAllContent` swaps the text: the line index is
@@ -173,6 +175,9 @@ final class EditorTextView: NSTextView, NSTextStorageDelegate {
     // systems reach this override too and get NSTextView's implementation
     // through the runtime.
     override func textViewportLayoutControllerDidLayout(_ controller: NSTextViewportLayoutController) {
+        let outer = isLayingOut
+        isLayingOut = true
+        defer { isLayingOut = outer }
         if #available(macOS 27.0, *) {
             super.textViewportLayoutControllerDidLayout(controller)
         } else {
@@ -194,7 +199,11 @@ final class EditorTextView: NSTextView, NSTextStorageDelegate {
     // Older SDKs: NSTextView runs its viewport layout from `layout()`, so the
     // observers run right after it.
     override func layout() {
+        isLayingOut = true
         super.layout()
+        isLayingOut = false
+        // A text that is not the reader's is put right here, before it is drawn.
+        if let clip = enclosingScrollView?.contentView.bounds, stableGeometry?.hasLeftTheReader(clip: clip) == true { runViewportObservers() }
         #if !compiler(>=6.4)
         notifyViewportObservers()
         #endif
@@ -218,13 +227,16 @@ final class EditorTextView: NSTextView, NSTextStorageDelegate {
         guard !viewportNotifyQueued else { return }
         viewportNotifyQueued = true
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.viewportNotifyQueued = false
-            guard !self.isNotifyingViewport else { return }
-            self.isNotifyingViewport = true
-            defer { self.isNotifyingViewport = false }
-            self.viewportDidLayout()
+            self?.viewportNotifyQueued = false
+            self?.runViewportObservers()
         }
+    }
+
+    private func runViewportObservers() {
+        guard !isNotifyingViewport else { return }
+        isNotifyingViewport = true
+        defer { isNotifyingViewport = false }
+        viewportDidLayout()
     }
 
     // MARK: - Editing hook (pre-edit coordinates)

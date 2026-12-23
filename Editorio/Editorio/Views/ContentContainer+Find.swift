@@ -269,8 +269,8 @@ extension ContentContainerViewController {
 
     private func applyFindHighlights() {
         guard let target = activeFindTarget() else { return }
-        let theme = ThemeManager.shared.currentTheme
-        let matchColor = theme.selectionBackgroundColor.withAlphaComponent(0.4)
+        let matchColor = Self.findMatchColor
+        defer { refreshMinimaps() }
 
         // **D-043.** Paint a bounded subset, not every match. At 15 MB a
         // one-character query matched 300,637 times and every one of those
@@ -300,6 +300,7 @@ extension ContentContainerViewController {
         guard let target = activeFindTarget() else { return }
         target.clearMatchHighlights(painted: findPaintedHighlights)
         findPaintedHighlights = []
+        refreshMinimaps()
     }
 
     private func scrollToMatch(at index: Int) {

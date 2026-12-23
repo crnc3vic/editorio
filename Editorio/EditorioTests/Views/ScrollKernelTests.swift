@@ -136,8 +136,8 @@ final class ScrollKernelTests: XCTestCase {
             if !scrollView.wheelAnimator.isAnimating { break }
         }
 
-        // Equivalent minimap drag — call the delegate path directly.
-        sut.minimapDidRequestScroll(to: 0.5, isDragging: true)
+        XCTAssertNotNil(sut.minimapSource.place())
+        sut.minimapSource.scroll(toTop: 20_000)
 
         XCTAssertGreaterThan(scrollView.scrollByCallCount[.wheel] ?? 0, 0,
                              "Wheel events must produce .wheel kernel calls via animator ticks")

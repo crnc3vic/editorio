@@ -31,9 +31,14 @@ extension EditorTextView {
     // MARK: - Frame
 
     override func setFrameSize(_ newSize: NSSize) {
-        let widthChanged = abs(newSize.width - frame.width) > 0.5
-        if widthChanged { stableGeometry?.keepTopLine() }
         var size = newSize
+        // The text always wraps at the pane. AppKit takes a point off the width at each new height, so a
+        // scroll through a long text wrapped it anew over and over.
+        if let scrollView = enclosingScrollView, scrollView.documentView === self {
+            size.width = max(0, scrollView.contentView.bounds.width + scrollView.restingClipX)
+        }
+        let widthChanged = abs(size.width - frame.width) > 0.5
+        if widthChanged { stableGeometry?.keepTopLine() }
         if let height = stableHeight?() {
             size.height = max(height, enclosingScrollView?.contentView.bounds.height ?? 0)
         }

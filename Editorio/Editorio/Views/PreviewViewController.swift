@@ -169,7 +169,7 @@ class PlainTextCopyTextView: TopKeepingTextView {
 /// - Optimized text storage updates
 /// - Custom link handling via `.editorioLinkURL` instead of `.link`
 ///   to eliminate NSTextView's heavy internal link processing overhead
-class PreviewViewController: NSViewController, MinimapViewDelegate {
+class PreviewViewController: NSViewController {
     
     // MARK: - Properties
     
@@ -182,7 +182,6 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     /// Whether the EditorTextView large-file preview is active.
     private var isUsingLargePreview: Bool { largePreviewTextView != nil }
     
-    weak var minimapView: MinimapView?
     
     private(set) var zoomLevel: CGFloat = 1.0
     private let minZoom: CGFloat = 0.5
@@ -202,29 +201,14 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     private var displayedContentHash: Int = 0
     
     /// Cached unzoomed content for efficient zoom changes.
-    private(set) var unzoomedContent: NSAttributedString?
+    private(set) var unzoomedContent: NSAttributedString? { didSet { minimapSource.onChange?() } }
+    /// This pane in the minimap.
+    private(set) lazy var minimapSource = PreviewMinimap(self)
     
-    /// Throttle timer for scroll notifications.
-    private var scrollThrottleTimer: Timer?
-    private let scrollThrottleInterval: TimeInterval = 0.016  // ~60fps
-    
-    /// Flag to track if we have pending scroll updates.
-    private var hasPendingScrollUpdate = false
     var settledImageSignature = 0  // PreviewViewController+InlineImages
     /// The reader clicked a place in the text that is shown now: typing goes there.
     var hasChosenPlace = false
     private(set) lazy var hover = PreviewHover(self)
-    
-    /// Guard against re-entrant minimap pushes during layout operations.
-    private var isPushingToMinimap = false
-    
-    /// Coalescing timer for deferring minimap push during live resize.
-    private var resizeDebounceTimer: Timer?
-    
-    /// Tracks the textView container width at last minimap push.
-    /// Used to detect when Auto Layout changes the textView width,
-    /// so we can re-push minimap content with correct dimensions.
-    private var lastMinimapPushContainerWidth: CGFloat = 0
     
     // MARK: - Lifecycle
     
@@ -252,54 +236,22 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
             object: nil
         )
         
-        // Listen for scroll changes to update minimap
-        // Scrolls, and document-height changes (#68: images arriving after a render) without one.
-        observeMinimapViewport(clip: scrollView.contentView, document: textView)
+        hideHoverOnScroll(clip: scrollView.contentView, document: textView)
         
         // Live resize observers were previously used to toggle
         // `allowsNonContiguousLayout` true during resize. Now that the
         // preview runs with non-contiguous layout permanently, the toggle
         // is unnecessary.
         
-        // NOTE: postsFrameChangedNotifications was removed to eliminate notification
-        // dispatch during the NSTextView mouse tracking loop. Minimap dimensions are
-        // corrected via deferred retries in displayContent() instead.
     }
     
     override func viewDidLayout() {
         super.viewDidLayout()
         updateMargins()
-        
-        // When the view hierarchy completes layout, re-push minimap content
-        // if the container width changed. This replaces the removed
-        // postsFrameChangedNotifications / textViewFrameDidChange observer
-        // without firing during the mouse tracking loop.
-        guard unzoomedContent != nil, minimapView != nil else { return }
-        
-        let currentContainerWidth = textView.textContainer?.containerSize.width ?? textView.bounds.width
-        guard currentContainerWidth > 0,
-              abs(currentContainerWidth - lastMinimapPushContainerWidth) > 1 else { return }
-        
-        if view.inLiveResize {
-            // During live resize: defer minimap push with coalescing timer
-            resizeDebounceTimer?.invalidate()
-            resizeDebounceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
-                guard let self = self, let content = self.unzoomedContent else { return }
-                self.pushContentToMinimap(content)
-            }
-        } else {
-            // Normal: defer to avoid re-entrant layout
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self, let content = self.unzoomedContent else { return }
-                self.pushContentToMinimap(content)
-            }
-        }
     }
     
     deinit {
         NotificationCenter.default.removeObserver(self)
-        scrollThrottleTimer?.invalidate()
-        resizeDebounceTimer?.invalidate()
     }
     
     // MARK: - Setup
@@ -533,20 +485,6 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         
         updateMargins()
         
-        // Push content to minimap with current dimensions.
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            self.pushContentToMinimap(trimmed)
-        }
-        
-        // Secondary deferred push to catch late Auto Layout width changes.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self = self, let content = self.unzoomedContent else { return }
-            let currentWidth = self.textView.textContainer?.containerSize.width ?? 0
-            if currentWidth > 0 && abs(currentWidth - self.lastMinimapPushContainerWidth) > 1 {
-                self.pushContentToMinimap(content)
-            }
-        }
     }
 
     // MARK: - EditorTextView Preview (Large Files)
@@ -583,9 +521,8 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
                 sv.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             ])
 
-            // Register scroll notifications for minimap viewport sync.
             sv.contentView.postsBoundsChangedNotifications = true
-            observeMinimapViewport(clip: sv.contentView, document: tv)
+            hideHoverOnScroll(clip: sv.contentView, document: tv)
 
             largePreviewScrollView = sv
             largePreviewTextView = tv
@@ -625,36 +562,6 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         }
     }
 
-    /// Public entry point for container to push minimap content
-    /// after a view switch settles.
-    func pushContentToMinimapIfNeeded() {
-        guard let content = unzoomedContent else { return }
-        pushContentToMinimap(content)
-    }
-    
-    /// Pushes the current content to the minimap with document dimensions.
-    /// Called from displayContent() and viewDidLayout() to ensure the minimap
-    /// receives correct dimensions even if the initial push happens before
-    /// Auto Layout has finalized the textView's width.
-    ///
-    /// - Parameter attributedString: The unzoomed content to push to the minimap.
-    private func pushContentToMinimap(_ attributedString: NSAttributedString) {
-        guard !isPushingToMinimap else { return }
-        isPushingToMinimap = true
-        defer { isPushingToMinimap = false }
-        
-        // ensureLayout removed — it blocks the main thread and causes selection freezes.
-        // The minimap tolerates approximate dimensions; viewport updates correct proportions.
-        
-        let docWidth = textView.textContainer?.containerSize.width ?? textView.bounds.width
-        let docHeight = max(textView.frame.height, scrollView.contentView.bounds.height)
-        
-        guard docWidth > 0 else { return }
-        
-        lastMinimapPushContainerWidth = docWidth
-        minimapView?.updateContent(with: attributedString, documentWidth: docWidth, documentHeight: docHeight)
-    }
-    
     // MARK: - Zoom
     
     func zoomIn() {
@@ -748,122 +655,5 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     
     // MARK: - Scroll Handling
     
-    @objc func scrollViewDidScroll(_ notification: Notification) {
-        hover.hide()
-        // Skip minimap updates during text selection drag
-        guard !PlainTextCopyTextView.isTrackingSelection else { return }
-        
-        // Throttle scroll updates to minimap
-        hasPendingScrollUpdate = true
-        
-        if scrollThrottleTimer == nil {
-            updateMinimapViewport()
-            
-            scrollThrottleTimer = Timer.scheduledTimer(withTimeInterval: scrollThrottleInterval, repeats: false) { [weak self] _ in
-                self?.scrollThrottleTimer = nil
-                if self?.hasPendingScrollUpdate == true {
-                    self?.updateMinimapViewport()
-                }
-            }
-        }
-    }
-    
-    private func updateMinimapViewport() {
-        hasPendingScrollUpdate = false
-
-        // Resolve whichever backend is live (EditorTextView or NSTextView).
-        guard let geo = SplitPane.preview(of: self)?.viewportGeometry else { return }
-        let visibleRect = geo.visibleRect
-        let contentHeight = geo.contentHeight
-
-        guard contentHeight > 0 else { return }
-
-        // startFraction = scrollY / contentHeight (0 to 1-viewportHeight range).
-        let viewportStart = visibleRect.origin.y / contentHeight
-        let viewportHeight = visibleRect.height / contentHeight
-
-        // Legacy `MinimapView` is dead (`ContentContainerViewController:252-254`)
-        // — `minimapView` is permanently nil. Kept for source compatibility.
-        minimapView?.updateViewport(start: viewportStart, height: viewportHeight)
-
-        // The unified `EditorMinimapView` is the live indicator. Push the
-        // viewport fractions to the container so they reach the right
-        // minimap. Without this, the
-        // preview pane previously did not update the visible minimap on
-        // scroll.
-        let maxScroll = max(1, contentHeight - visibleRect.height)
-        let scrollFraction = min(1.0, visibleRect.origin.y / maxScroll)
-        let viewportFraction = visibleRect.height / contentHeight
-        if let container = parent as? ContentContainerViewController {
-            container.updateEditorMinimapViewport(
-                scrollFraction: scrollFraction,
-                viewportFraction: viewportFraction
-            )
-        }
-    }
-
-    /// Pushes the active editor's *current* scroll position into the
-    /// unified `EditorMinimapView`. Called on tab activation by
-    /// `ContentContainerViewController.applyDocument(_:)` so the
-    /// indicator is correct on frame 1 of the new tab — without this
-    /// the indicator would stay where the previous tab left it until
-    /// the user scrolls (defect 2).
-    func pushCurrentViewportToContainerMinimap() {
-        guard let container = parent as? ContentContainerViewController else { return }
-        guard let geo = SplitPane.preview(of: self)?.viewportGeometry else { return }
-        let visibleRect = geo.visibleRect
-        let contentHeight = geo.contentHeight
-        guard contentHeight > 0 else {
-            container.updateEditorMinimapViewport(scrollFraction: 0, viewportFraction: 1)
-            return
-        }
-        let maxScroll = max(1, contentHeight - visibleRect.height)
-        let scrollFraction = min(1.0, visibleRect.origin.y / maxScroll)
-        let viewportFraction = visibleRect.height / contentHeight
-        container.updateEditorMinimapViewport(
-            scrollFraction: scrollFraction,
-            viewportFraction: viewportFraction
-        )
-    }
-    
-    // MARK: - MinimapViewDelegate
-    
-    func minimapDidRequestScroll(to position: CGFloat, isDragging: Bool) {
-        // Use EditorTextView scroll view if active.
-        let activeScrollView: NSScrollView
-        let activeContentHeight: CGFloat
-        if let stSV = largePreviewScrollView, let stTV = largePreviewTextView, !stSV.isHidden {
-            activeScrollView = stSV
-            activeContentHeight = stTV.frame.height
-        } else {
-            activeScrollView = scrollView
-            activeContentHeight = textView.frame.height
-        }
-
-        let visibleHeight = activeScrollView.contentView.bounds.height
-        let maxScroll = max(0, activeContentHeight - visibleHeight)
-        // Normalize position from [0, 1-viewportHeight] to [0, 1].
-        let viewportHeight = visibleHeight / max(1, activeContentHeight)
-        let normalizedPosition: CGFloat
-        if viewportHeight < 1.0 {
-            normalizedPosition = min(1.0, position / (1.0 - viewportHeight))
-        } else {
-            normalizedPosition = 0
-        }
-        let clampedY = normalizedPosition * maxScroll
-        
-        if isDragging {
-            // SCROLL-KERNEL-EXEMPT: preview text view, not the source editor's kernel scroll view
-            activeScrollView.contentView.bounds.origin.y = clampedY
-            activeScrollView.reflectScrolledClipView(activeScrollView.contentView)
-        } else {
-            // SCROLL-KERNEL-EXEMPT: preview text view, not the source editor's kernel scroll view
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                context.allowsImplicitAnimation = true
-                // SCROLL-KERNEL-EXEMPT: preview text view, not the source editor's kernel scroll view
-                activeScrollView.contentView.bounds.origin.y = clampedY
-            }
-        }
-    }
+    @objc func scrollViewDidScroll(_ notification: Notification) { hover.hide() }
 }

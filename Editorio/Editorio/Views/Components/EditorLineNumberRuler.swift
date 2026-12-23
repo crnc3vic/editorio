@@ -91,7 +91,10 @@ final class EditorLineNumberRuler: NSRulerView {
     var trailingInset: CGFloat = 6 { didSet { updateThickness() } }
     var minimumThickness: CGFloat = 36 { didSet { updateThickness() } }
     /// Lines of the file above the text shown (a window of a memory-mapped file).
-    var lineNumberBase = 0 { didSet { if lineNumberBase != oldValue { updateThickness() } } }
+    private(set) var lineNumberBase = 0
+    /// Lines of that whole file, 0 for a text in memory. The gutter has room for the last one from the
+    /// start: a gutter that grows on the way down wraps the text anew.
+    private var fileLineCount = 0
 
     init(textView: EditorTextView) {
         self.textView = textView
@@ -106,14 +109,21 @@ final class EditorLineNumberRuler: NSRulerView {
     override var isFlipped: Bool { true }
     override var requiredThickness: CGFloat { ruleThickness }
 
-    /// Widen to fit the largest line number.
+    func numberLines(from base: Int, of total: Int) {
+        guard (base, total) != (lineNumberBase, fileLineCount) else { return }
+        (lineNumberBase, fileLineCount) = (base, total)
+        updateThickness()
+    }
+
+    /// Widen to fit the largest line number. While the lines are counted the width stays.
     func updateThickness() {
-        let lines = lineNumberBase + (textView?.lineStarts?.lineCount ?? 1)
+        needsDisplay = true
+        guard fileLineCount > 0 || textView?.lineStarts != nil else { return }
+        let lines = max(fileLineCount, lineNumberBase + (textView?.lineStarts?.lineCount ?? 1))
         let digits = String(repeating: "8", count: max(2, String(lines).count)) as NSString
         let width = ceil(digits.size(withAttributes: [.font: font]).width) + leadingInset + trailingInset
         let thickness = max(minimumThickness, width)
         if abs(thickness - ruleThickness) > 0.5 { ruleThickness = thickness }
-        needsDisplay = true
     }
 
     func textDidChange() {

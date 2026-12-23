@@ -23,15 +23,7 @@ extension LargeFileEditorView {
         return max(editorView.frame.height, estimated, visibleHeight)
     }
 
-    /// The clip's x origin with the first column at the gutter edge. Where
-    /// the line-number ruler lies over the clip (macOS 15 and later), the clip
-    /// rests at minus the overlap; x = 0 hides that much text under the gutter.
-    var restingClipX: CGFloat {
-        let clip = editorScrollView.contentView
-        guard editorScrollView.rulersVisible, let ruler = editorScrollView.verticalRulerView,
-              !ruler.isHidden else { return 0 }
-        return min(0, clip.frame.minX - ruler.frame.maxX)
-    }
+    var restingClipX: CGFloat { editorScrollView.restingClipX }
 
     /// Scroll so `fraction` of the scrollable range is at the top of the
     /// viewport. With the model built, the fraction is turned into the line
@@ -67,5 +59,15 @@ extension LargeFileEditorView {
         let startFraction = scrollGeometry?.readingFraction ?? min(1.0, visibleRect.origin.y / maxScrollY)
         let heightFraction = visibleRect.height / documentHeight
         onScrollChange(startFraction, heightFraction)
+    }
+}
+
+extension NSScrollView {
+    /// The clip's x origin with the first column at the gutter edge. Where
+    /// the line-number ruler lies over the clip (macOS 15 and later), the clip
+    /// rests at minus the overlap; x = 0 hides that much text under the gutter.
+    var restingClipX: CGFloat {
+        guard rulersVisible, let ruler = verticalRulerView, !ruler.isHidden else { return 0 }
+        return min(0, contentView.frame.minX - ruler.frame.maxX)
     }
 }

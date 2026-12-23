@@ -54,7 +54,7 @@ final class StableScrollGeometry {
     var endCorrection: CGFloat = 0
     /// A placement still to be refined once TextKit has laid the character
     /// out (its line then goes exactly to the clip top).
-    var pendingTarget: (offset: Int, passesLeft: Int)?
+    var pendingTarget: (offset: Int, passesLeft: Int, hidden: CGFloat)?
     /// The reader asked for the end (⌘↓, End, knob at the bottom): the clip
     /// follows the end while TextKit settles it.
     var wantsEnd = false
@@ -207,6 +207,8 @@ final class StableScrollGeometry {
             readerPlace = nil  // put there on purpose: the next pass reads the new place
             return
         }
+        // AppKit moves the clip too when it lays out the text around a new place.
+        if textView?.isLayingOut == true, pendingTarget != nil { return }
         pendingTarget = nil  // the reader moved on
         wantsEnd = false
         if now() - widthChangedAt > 0.5 { widthAnchor = nil }
@@ -279,7 +281,7 @@ final class StableScrollGeometry {
             // Below the last line: an empty page.
             if let pending = pendingTarget {
                 forgetPlace()
-                return place(pending.offset, passesLeft: pending.passesLeft)
+                return place(pending.offset, passesLeft: pending.passesLeft, hidden: pending.hidden)
             }
             _ = keptPlace(clip: scrollView.contentView.bounds, hasText: false)
             return
@@ -293,7 +295,7 @@ final class StableScrollGeometry {
 
         if let pending = pendingTarget {
             forgetPlace()
-            place(pending.offset, passesLeft: pending.passesLeft)
+            place(pending.offset, passesLeft: pending.passesLeft, hidden: pending.hidden)
             return
         }
         // Just after a width change TextKit re-lays the text at the old clip

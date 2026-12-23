@@ -215,7 +215,7 @@ extension SourceViewController {
     /// `setContent`, so caret → line stays O(log n) and off the main thread.
     func windowDidLoad(in editor: LargeFileEditorView) {
         // The gutter shows file lines, as the status bar does, not window lines.
-        editor.editorView.lineNumberRuler?.lineNumberBase = windowedLoadedRange?.lowerBound ?? 0
+        editor.editorView.lineNumberRuler?.numberLines(from: windowedLoadedRange?.lowerBound ?? 0, of: windowedMMapFile?.lineCount ?? 0)
         // A window can start inside a code block: colour it from that block's opening line.
         if let mmap = windowedMMapFile, let start = windowedLoadedRange?.lowerBound, start > 0 {
             editor.findLeadingFence { mmap.fenceOpener(beforeLine: start) }

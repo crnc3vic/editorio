@@ -20,11 +20,20 @@ extension SourceViewController {
         return min(window.lowerBound + local.line, window.upperBound) - 1  // the text can end with an empty line
     }
 
-    /// Puts a 0-based file line at the top of the view. During a drag the calls
+    /// The same for the line on screen now.
+    var topMappedLine: Int? {
+        guard let pane = SplitPane.source(of: self) else { return nil }
+        // A jump that is not laid out yet: the text still on show is the one from before it.
+        if let coming = largeFileEditor?.scrollGeometry?.pendingTarget { return topMappedLine(atOffset: coming.offset) }
+        return topMappedLine(atOffset: SplitAnchorScroll.topVisibleOffset(in: pane.documentView, scrollView: pane.scrollView, exact: true))
+    }
+
+    /// Puts a 0-based file line at the top of the view, or a character in it. During a drag the calls
     /// come faster than the file loads: the newest line wins.
-    func scrollMappedFile(toLine line: Int) {
+    func scrollMappedFile(toLine line: Int, column: Int? = nil) {
         guard let mmap = windowedMMapFile else { return }
         mappedScrollTarget = max(0, min(line, mmap.lineCount - 1))
+        mappedScrollColumn = column
         mappedDrags &+= 1
         continueMappedScroll()
     }

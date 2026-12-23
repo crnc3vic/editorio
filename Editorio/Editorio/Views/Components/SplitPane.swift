@@ -271,66 +271,6 @@ enum SplitPaneVisibility {
     }
 }
 
-// MARK: - Split source-pane minimap wiring
-
-/// Configuration of the source pane's dedicated minimap for split view.
-///
-/// In split mode each pane needs its own minimap: the right-edge
-/// `editorMinimap` is re-pointed at the preview pane, and a second
-/// minimap (between the source pane and the divider) tracks the source.
-/// Extracted from `ContentContainerViewController.enterSplitLayout()` on
-/// 2026-08-23 — theme + content + drag wiring is one cohesive unit and
-/// the container is at its structural cap (CONTRIBUTING.md, "File size limits").
-enum SplitMinimapWiring {
-
-    /// Width the split source-pane minimap strip should occupy for a given
-    /// visibility state — `minimapWidth` when shown, zero when hidden.
-    ///
-    /// Exists so split *entry* and the ⇧⌘M visibility path cannot disagree.
-    /// They did: `enterSplitLayout()` hard-coded `EditorMinimapView.minimapWidth`
-    /// with no reference to `isShowingMinimap`, so entering split with the
-    /// preference hidden drew a 100 pt strip that the preference said should
-    /// not exist (defect, ui-tester 2026-09-16, reproduced 3/3). Toggling
-    /// inside split already collapsed both strips correctly, which is why the
-    /// bug was confined to entry — the constant, not the state machine.
-    static func width(visible: Bool) -> CGFloat {
-        return visible ? EditorMinimapView.minimapWidth : 0
-    }
-
-    /// Apply theme, content, and the scroll-on-drag binding to the
-    /// source pane's minimap.
-    ///
-    /// - Parameters:
-    ///   - minimap: the source-pane minimap.
-    ///   - source: the source view controller whose scroll the minimap
-    ///     drives; captured weakly by the installed closure.
-    ///   - fallbackContent: raw markdown to render when no document is
-    ///     active (untitled / empty workspace).
-    ///   - visible: the container's current `isShowingMinimap`. Passed in
-    ///     rather than defaulted so a new call site cannot silently
-    ///     reintroduce the always-visible behaviour; `isHidden` must agree
-    ///     with the width constraint or the strip reserves space while
-    ///     drawing nothing (or vice versa).
-    static func configureSourceMinimap(_ minimap: EditorMinimapView,
-                                       source: SourceViewController?,
-                                       fallbackContent: String,
-                                       visible: Bool) {
-        minimap.isHidden = !visible
-        minimap.applyTheme(
-            background: ThemeManager.shared.currentTheme.backgroundColor,
-            textColor: ThemeManager.shared.currentTheme.textColor
-        )
-        if let file = source?.activeDocument?.memoryMappedFile {
-            minimap.setContent(of: file)
-        } else {
-            minimap.setContent(source?.activeDocument?.markdownContent ?? fallbackContent)
-        }
-        // Drag the source-pane minimap → scroll source (NSTextView path;
-        // EditorTextView large-file path uses `editor.scrollToFraction`).
-        MinimapEditorAnchor.attach(minimap, source: { [weak source] in source })
-    }
-}
-
 // MARK: - Split preview priming
 
 /// Getting the preview pane up to date at the moment split view opens.

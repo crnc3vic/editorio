@@ -24,12 +24,12 @@ extension StableScrollGeometry {
 
     /// Scroll so the line holding UTF-16 `offset` is at the top of the
     /// viewport (or as close as the document end allows). False until the
-    /// model exists.
-    func scroll(toOffset offset: Int) -> Bool {
+    /// model exists. `hidden`: how much of that line is above the viewport, in points.
+    func scroll(toOffset offset: Int, hidden: CGFloat = 0) -> Bool {
         guard let model, documentHeight != nil else { return false }
         wantsEnd = false
         widthAnchor = nil  // a jump replaces what a width change kept
-        place(max(0, min(offset, model.length)), passesLeft: 3)
+        place(max(0, min(offset, model.length)), passesLeft: 3, hidden: hidden)
         return true
     }
 
@@ -64,7 +64,7 @@ extension StableScrollGeometry {
     /// Put the line holding `offset` at the clip top. TextKit is relocated
     /// onto the character when it is not laid out; the next pass refines the
     /// clip onto the character's laid-out line.
-    func place(_ offset: Int, passesLeft: Int) {
+    func place(_ offset: Int, passesLeft: Int, hidden: CGFloat = 0) {
         guard let textView else { return }
         let textLayout = textView.textKit2LayoutManager
         guard let content = textLayout.textContentManager,
@@ -77,25 +77,25 @@ extension StableScrollGeometry {
         if laidOut, let top = Self.segmentTop(textLayout, location) {
             pendingTarget = nil
             Self.trace?("place \(offset) at \(Int(top))")
-            setClip(clipY(forLineTop: top))
+            setClip(clipY(forLineTop: top, hidden: hidden))
             return
         }
         guard passesLeft > 0 else { pendingTarget = nil; return }
-        pendingTarget = (offset, passesLeft - 1)
+        pendingTarget = (offset, passesLeft - 1, hidden)
         withPlacing {
             textView.scrollRangeToVisible(NSRange(location: offset, length: offset < textView.textLength ? 1 : 0))
         }
         if let top = Self.segmentTop(textLayout, location) {
             Self.trace?("relocated \(offset) to \(Int(top))")
-            setClip(clipY(forLineTop: top))
+            setClip(clipY(forLineTop: top, hidden: hidden))
         }
         textView.needsLayout = true
     }
 
     /// Clip y that puts a line (layout top `top`) at the clip top; the first
     /// line keeps the top inset in view.
-    func clipY(forLineTop top: CGFloat) -> CGFloat {
-        top <= 0.5 ? 0 : top + insetY
+    func clipY(forLineTop top: CGFloat, hidden: CGFloat = 0) -> CGFloat {
+        top + hidden <= 0.5 ? 0 : top + hidden + insetY
     }
 
     /// Clip top at `y`, the frame grown when TextKit put the text below it.
