@@ -211,7 +211,9 @@ final class SourceMinimap: MinimapSource {
         guard let text, let textView, let scrollView else { return nil }
         let clip = scrollView.contentView.bounds
         if let target = controller?.mappedScrollTarget, let unit = unit(ofFileLine: target) {
-            return CGFloat(index.row(containingUnit: unit, in: text).row)  // a jump that waits for its part of the file
+            let line = index.row(containingUnit: unit, in: text)  // a jump that waits for its part of the file
+            guard let place = controller?.mappedScrollColumn else { return CGFloat(line.row) }
+            return CGFloat(index.row(containingUTF16: line.utf16 + place.offset, in: text).row) + place.hidden / lineHeight
         }
         let isFirst = controller?.windowedLoadedRange.map { $0.lowerBound == 0 } ?? true
         if isFirst, clip.minY <= textView.textContainerOrigin.y { return 0 }

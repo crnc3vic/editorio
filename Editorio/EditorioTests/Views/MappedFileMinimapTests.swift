@@ -120,6 +120,22 @@ final class MappedFileMinimapTests: XCTestCase {
         minimap.release()
     }
 
+    func test_press_centresTheRow() throws {
+        let (minimap, source) = try openFile()
+        for y: CGFloat in [300, 303, 420] {
+            let shown = try XCTUnwrap(minimap.geometry)
+            let wanted = shown.top(centring: (shown.documentY(atStripY: y) / shown.lineHeight).rounded(.down) * shown.lineHeight + shown.lineHeight / 2)
+            minimap.press(at: y)
+            minimap.release()
+            _ = minimap.canvas()
+            XCTAssertEqual(try XCTUnwrap(minimap.geometry).viewportTop, wanted, accuracy: 0.01, "at \(y), before the text is there")
+            XCTAssertTrue(wait { source.mappedScrollTarget == nil })
+            wait(0.3) { false }
+            _ = minimap.canvas()
+            XCTAssertEqual(try XCTUnwrap(minimap.geometry).viewportTop, wanted, accuracy: 1, "at \(y)")
+        }
+    }
+
     func test_drag_toTheEnds() throws {
         let (minimap, source) = try openFile()
         minimap.press(at: 5)

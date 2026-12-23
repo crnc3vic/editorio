@@ -72,6 +72,7 @@ struct PreviewRows {
             stand.bounds = image.fittedBounds(lineWidth: width)
             copy.addAttribute(.attachment, value: stand, range: range)
         }
+        limitBars(in: copy, width: width)
         let storage = NSTextStorage(attributedString: copy), manager = NSLayoutManager()
         manager.limitsLayoutForSuspiciousContents = false
         let container = NSTextContainer(size: NSSize(width: width + 2 * padding, height: .greatestFiniteMagnitude))
@@ -86,6 +87,22 @@ struct PreviewRows {
                             height: rect.height, baseline: manager.location(forGlyphAt: glyphs.location).y))
         }
         return PreviewRows(rows)
+    }
+
+    /// AppKit's layout never ends once the bars of nested quotes are wider than the text: the innermost
+    /// ones go, so that some room stays.
+    private static func limitBars(in text: NSMutableAttributedString, width: CGFloat) {
+        text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard let style = value as? NSParagraphStyle, style.textBlocks.count > 1 else { return }
+            var room = width - 40
+            let kept = style.textBlocks.prefix { block in
+                if !(block is NSTextTableBlock) { room -= block.width(for: .border, edge: .minX) + block.width(for: .padding, edge: .minX) }
+                return room > 0
+            }
+            guard kept.count < style.textBlocks.count, let narrow = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+            narrow.textBlocks = Array(kept)
+            text.addAttribute(.paragraphStyle, value: narrow, range: range)
+        }
     }
 
     /// One paragraph at a time, on all cores: the way the second text system lays them out.

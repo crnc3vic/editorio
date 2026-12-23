@@ -142,6 +142,24 @@ final class MinimapTests: XCTestCase {
         XCTAssertFalse(isBlank(minimap.canvas(), row: row))
     }
 
+    /// AppKit's layout never ends when the bars of the quotes need more width than there is.
+    func test_deepQuotes_haveRows() {
+        let text = NSMutableAttributedString(string: "deep\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        for _ in 0..<60 {
+            let level = NSMutableAttributedString(string: "level\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])
+            level.append(text)
+            text.setAttributedString(QuoteBar.applied(to: level, color: .gray))
+        }
+        for width: CGFloat in [572, 200, 30] {
+            let done = expectation(description: "the rows at \(width)")
+            DispatchQueue.global().async {
+                XCTAssertGreaterThan(PreviewRows.build(text, width: width, padding: 5, usesTextKit2: false).rows.count, 60)
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 20)
+        }
+    }
+
     /// Each step of a resize gives the text a new width; only the last one is laid out.
     func test_resize_laysThePreviewOutOnce() throws {
         let minimap = try open(String(Self.large.prefix(20_000)), .preview)
