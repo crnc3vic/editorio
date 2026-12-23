@@ -77,7 +77,7 @@ final class MarkdownParserRustBackendTests: XCTestCase {
         for isRust in [true, false] {
             MarkdownParser.setRustParserEnabledForTesting(isRust)
             MarkdownParser.clearCache()
-            let ast = MarkdownParser.parse("A[^x], b[^y][^x], c[^none].\n\n[^x]: X\n\n[^y]: Y\n")
+            let ast = MarkdownParser.parse("A[^Note], b[^x][^note], c[^none].\n\n[^NOTE]: X\n\n[^x]: Y\n")
             XCTAssertEqual(ast.map(text), "A¹, b²\u{2009}¹, c[^none].¹ X² Y", "Rust: \(isRust)")
         }
     }

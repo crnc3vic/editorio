@@ -264,16 +264,30 @@ final class LiveReloadTests: DiskTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "text\n")
     }
 
-    /// The date of a link never changes: a look at the link alone would miss each new version.
-    func test_documentBehindALink_staysCurrent() throws {
+    /// The date of the link is not the date of the file: NSDocument would ask at each save, and a look at the
+    /// link alone would miss each new version.
+    func test_documentBehindALink_savesReloadsAndOpensOnce() throws {
         let target = folder.appendingPathComponent("target.md"), link = folder.appendingPathComponent("link.md")
         try Data("old\n".utf8).write(to: target)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_577_833_200)], ofItemAtPath: target.path)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        let document = try MarkdownDocument(contentsOf: link, ofType: MarkdownDocument.markdownTypeName)
-        document.suppressWindowCreation = true
-        NSDocumentController.shared.addDocument(document)
-        controller.workspace.open(document)
-        XCTAssertFalse(document.hasUnseenDiskVersion)
+        var opened: [NSDocument] = []
+        for url in [link, link, target] {
+            (NSDocumentController.shared as? MDDocumentController)?.openDocument(withContentsOf: url, in: controller.workspace) { document, _, error in
+                XCTAssertNil(error)
+                document.map { opened.append($0) }
+            }
+        }
+        XCTAssertEqual(opened.count, 3)
+        let document = try XCTUnwrap(opened.first as? MarkdownDocument)
+        XCTAssertTrue(opened.allSatisfy { $0 === document }, "the same file is open twice")
+        pump(0.1)
+        type("my ")
+        document.save(nil)
+        wait("saved") { (try? String(contentsOf: target, encoding: .utf8)) == "my old\n" }
+        XCTAssertNil(controller.window?.attachedSheet)
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link.path), "the link became a file")
+        pump(0.4)
         try writeInPlace("newer\n", target)
         XCTAssertTrue(document.hasUnseenDiskVersion)
         wait("the new version") { document.markdownContent == "newer\n" }

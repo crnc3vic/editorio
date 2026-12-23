@@ -414,10 +414,6 @@ class MarkdownDocument: NSDocument {
     
     override var fileURL: URL? {
         didSet {
-            // NSDocument cannot save through a symbolic link: the document is the file behind it.
-            if let url = fileURL, (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
-                super.fileURL = url.resolvingSymlinksInPath()
-            }
             // Re-register as file presenter with the new URL so we
             // watch the correct path after Save As / move.
             //

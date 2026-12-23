@@ -3,22 +3,34 @@
 use super::*;
 use std::collections::HashMap;
 
-/// Footnotes get their numbers in the order in which the text first names them.
-#[derive(Default)]
+/// Footnotes get their numbers in the order in which the text points to them, as in cmark-gfm.
 pub(super) struct Footnotes(HashMap<String, usize>);
 
 impl Footnotes {
+    pub(super) fn in_source(source: &str) -> Self {
+        let mut numbers = HashMap::new();
+        // A note can stand before its mark, so the marks are read first. Most texts have none.
+        if source.contains("[^") {
+            for event in Parser::new_ext(source, options()) {
+                if let Event::FootnoteReference(name) = event {
+                    let next = numbers.len() + 1;
+                    numbers.entry(name.to_lowercase()).or_insert(next);
+                }
+            }
+        }
+        Self(numbers)
+    }
+
     /// The number of a note in superscript digits, which need no node of their own in the tree.
-    fn mark(&mut self, name: &str) -> String {
-        let next = self.0.len() + 1;
-        let number = *self.0.entry(name.to_string()).or_insert(next);
-        number.to_string().chars().map(superscript).collect()
+    fn mark(&self, name: &str) -> Option<String> {
+        let number = self.0.get(&name.to_lowercase())?;
+        Some(number.to_string().chars().map(superscript).collect())
     }
 
     /// The mark in the text that points to a note.
-    pub(super) fn reference(&mut self, name: &str, parent: &Node) -> Node {
+    pub(super) fn reference(&self, name: &str, parent: &Node) -> Node {
         let before = parent.children.last().and_then(|n| n.literal.as_deref());
-        let mut mark = self.mark(name);
+        let mut mark = self.mark(name).unwrap_or_default();
         if before.is_some_and(|text| text.ends_with(is_superscript)) {
             // Two notes at one place: ¹ ² and not ¹².
             mark.insert(0, '\u{2009}');
@@ -26,10 +38,11 @@ impl Footnotes {
         text(mark)
     }
 
-    /// A node for the note itself. `finish` puts its mark in front of the text.
-    pub(super) fn definition(&mut self, name: &str) -> Node {
+    /// A node for the note itself. `finish` puts its mark in front of the text. A note without a mark in
+    /// the text has no number.
+    pub(super) fn definition(&self, name: &str) -> Node {
         let mut node = Node::new(KIND_UNKNOWN);
-        node.literal = Some(self.mark(name));
+        node.literal = self.mark(name);
         node
     }
 }
@@ -97,6 +110,7 @@ mod tests {
                 "Two[^a][^b]\n\n[^a]: A\n\n[^b]: B\n",
                 "Two¹\u{2009}²|¹ A|² B|",
             ),
+            ("[^u]: Unused\n\nB[^K]\n\n[^k]: K\n", "Unused|B¹|¹ K|"),
             ("[^n]: Before\n\nIt[^n]\n", "¹ Before|It¹|"),
             (
                 "Code[^c]\n\n[^c]:\n    ```\n    x\n    ```\n",

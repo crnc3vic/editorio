@@ -120,19 +120,6 @@ final class TestFilesTests: XCTestCase {
         return (document, file, bytes)
     }
 
-    /// A save through a symbolic link changes the file behind the link, and the link stays a link.
-    func test_saveThroughALink_keepsTheLink() throws {
-        let target = folder.appendingPathComponent("target.md"), link = folder.appendingPathComponent("link.md")
-        try Data("old\n".utf8).write(to: target)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        let document = try MarkdownDocument(contentsOf: link, ofType: MarkdownDocument.markdownTypeName)
-        defer { document.close() }
-        document.applyReplaceAll("new\n")
-        XCTAssertNil(save(document, to: try XCTUnwrap(document.fileURL)))
-        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "new\n")
-        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link.path), "the link became a file")
-    }
-
     /// The kind of line end does not change the preview.
     func test_previewOfLinesThatEndInCR_isThatOfLF() throws {
         XCTAssertEqual(try preview("limits/cr-only.md"), try preview("limits/lf-only.md"))

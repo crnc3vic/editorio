@@ -131,7 +131,7 @@ fn options() -> Options {
 pub fn build_tree(source: &str) -> Node {
     let source = cr_as_lf(source);
     let parser = Parser::new_ext(&source, options());
-    let mut notes = footnotes::Footnotes::default();
+    let notes = footnotes::Footnotes::in_source(&source);
 
     let mut root = Node::new(KIND_DOCUMENT);
     let mut stack: Vec<Node> = Vec::with_capacity(16);
