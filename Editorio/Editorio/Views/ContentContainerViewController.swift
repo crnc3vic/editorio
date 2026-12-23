@@ -695,6 +695,7 @@ class ContentContainerViewController: NSViewController {
     /// `NSLayoutManager.replaceTextStorage(_:)`. The text view itself
     /// is reused.
     func applyDocument(_ document: MarkdownDocument?) {
+        sourceViewController?.rememberPlace(leavingFor: document)
         // **D-043 follow-up (2026-08-24).** Every tab switch and every tier
         // change funnels through here, and until now none of them invalidated
         // an in-flight find scan — `findTargetGeneration`'s contract claimed

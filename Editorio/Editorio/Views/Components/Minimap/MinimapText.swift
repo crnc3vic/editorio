@@ -47,7 +47,10 @@ struct MinimapText: @unchecked Sendable {
         case .latin1(let data): return String(String.UnicodeScalarView(data[range].map { Unicode.Scalar($0) }))
         case .utf16File(let data, let bigEndian):
             let bytes = data[(range.lowerBound * 2)..<(range.upperBound * 2)]
-            return String(data: bytes, encoding: bigEndian ? .utf16BigEndian : .utf16LittleEndian) ?? ""
+            let units = stride(from: bytes.startIndex, to: bytes.endIndex - 1, by: 2).map { at in
+                bigEndian ? UInt16(bytes[at]) << 8 | UInt16(bytes[at + 1]) : UInt16(bytes[at + 1]) << 8 | UInt16(bytes[at])
+            }
+            return String(decoding: units, as: UTF16.self)  // half a character becomes one sign, not an empty text
         }
     }
 

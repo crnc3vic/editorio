@@ -1850,15 +1850,6 @@ class SourceViewController: NSViewController {
     /// `displayContent(_:)` calls (e.g. theme refresh) cannot
     /// short-circuit on a stale hash.
     func adoptDocument(_ document: MarkdownDocument?) {
-        // D-080: remember where the user was in the tab being left, so the
-        // round trip brings the caret and viewport back.
-        // The large-file editor owns its own text view; not covered here.
-        if let outgoing = activeDocument, outgoing !== document, !isUsingLargeFileEditor {
-            EditorViewStateStore.shared.save(
-                EditorViewState(selectedRange: textView.selectedRange(),
-                                scrollOrigin: scrollView.contentView.bounds.origin),
-                for: outgoing)
-        }
         // Detach prior document. (Weak ref will clear automatically
         // if the doc is gone; explicit nil-out makes the transition
         // easier to read in tests.)
@@ -1913,6 +1904,7 @@ class SourceViewController: NSViewController {
         // document). Per AppKit contract, after this call the text
         // view reads / writes against the new storage exclusively.
         layoutManager.replaceTextStorage(document.textStorage)
+        minimapSource.textDidReset()  // the swap posts no edit
         // Attach storage delegate for emoji conversion.
         document.textStorage.delegate = self
 
@@ -2189,7 +2181,7 @@ class SourceViewController: NSViewController {
         // gutter renders the right number of rows below.
         lineIndex.rebuild(from: textView.string)
 
-        // Update line numbers and minimap (deferred to avoid interfering with text storage update).
+        // Update line numbers (deferred to avoid interfering with text storage update).
         // Atomic frame: gutter rebuild + reposition share one CATransaction
         // so a bulk paste / file load doesn't paint a frame where the
         // editor body and gutter disagree on line count.
@@ -2503,10 +2495,10 @@ class SourceViewController: NSViewController {
     private func deactivateLargeFileEditor() {
         guard largeFileEditor != nil else { return }
         largeFileEditor?.removeFromSuperview()
+        clearWindowedState()  // first: the minimap asks which file is on show
         largeFileEditor = nil
         scrollView.isHidden = false
         gutterCanvas?.isHidden = false
-        clearWindowedState()
 
         // Back on the NSTextView path — rebind split scroll sync to the
         // scroll view that is now the live one.

@@ -142,6 +142,40 @@ final class MinimapTests: XCTestCase {
         XCTAssertFalse(isBlank(minimap.canvas(), row: row))
     }
 
+    /// Each step of a resize gives the text a new width; only the last one is laid out.
+    func test_resize_laysThePreviewOutOnce() throws {
+        let minimap = try open(String(Self.large.prefix(20_000)), .preview)
+        let source = try XCTUnwrap(container.previewViewController?.minimapSource)
+        let builds = source.buildCount, before = try XCTUnwrap(minimap.geometry).documentHeight
+        for step in 1...20 {
+            window.setContentSize(NSSize(width: 1000 - CGFloat(step) * 20, height: 700))
+            container.view.layoutSubtreeIfNeeded()
+            _ = minimap.canvas()
+        }
+        XCTAssertTrue(wait { _ = minimap.canvas(); return minimap.geometry.map { $0.documentHeight > before } == true }, "the rows of the new width")
+        XCTAssertLessThanOrEqual(source.buildCount - builds, 2)
+    }
+
+    /// The editor keeps the text and the colours of a code file for the next time it is on show.
+    func test_tabSwitch_showsTheRowsOfTheTabInFront() throws {
+        let tabs = [2, 7].map { lines -> MarkdownDocument in
+            let doc = MarkdownDocument()
+            doc.suppressWindowCreation = true
+            doc.setDocumentKind(.code(language: "swift"))
+            doc.applyReplaceAll(Array(repeating: "let a = 1", count: lines).joined(separator: "\n"))
+            workspace.open(doc)
+            return doc
+        }
+        for tab in [0, 1, 0, 1] {
+            container.applyDocument(tabs[tab])
+            container.view.layoutSubtreeIfNeeded()
+            let minimap = try XCTUnwrap(container.editorMinimap)
+            _ = minimap.canvas()
+            let shown = try XCTUnwrap(minimap.geometry)
+            XCTAssertEqual(shown.documentHeight / shown.lineHeight, [2, 7][tab], "tab \(tab)")
+        }
+    }
+
     // MARK: - The box
 
     func test_box_showsOnlyUnderThePointer() throws {

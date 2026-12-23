@@ -128,9 +128,9 @@ final class EditorMinimapView: NSView {
         let pixels = MinimapPixels(scale: shown.scale * backing, backing: backing)
         source.draw(on: canvas, from: shown.offset / shown.scale, pixels: pixels) {
             guard boxShare > 0 else { return }
-            let top = Int((shown.boxTop * backing).rounded()), height = Int((shown.boxHeight * backing).rounded())
+            let top = Int((shown.boxTop * backing).rounded()), bottom = Int((shown.boxBottom * backing).rounded())
             let grey = NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: Self.boxAlpha * boxShare)
-            canvas.fill(x: 0...(source.boxWidth * shown.scale * backing), rows: top..<(top + height), MinimapColor(grey))
+            canvas.fill(x: 0...(source.boxWidth * shown.scale * backing), rows: top..<max(top, bottom), MinimapColor(grey))
         }
         return canvas
     }

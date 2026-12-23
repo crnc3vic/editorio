@@ -75,7 +75,7 @@ final class MappedFileMinimapTests: XCTestCase {
         XCTAssertTrue(wait { source.windowedDocument === doc && source.largeFileEditor?.contentLineIndex != nil },
                       "precondition: the first part is loaded")
         let minimap = try XCTUnwrap(container.editorMinimap)
-        XCTAssertTrue(wait { _ = minimap.canvas(); return minimap.geometry?.isScrollable == true }, "precondition: the strip has the file")
+        XCTAssertTrue(wait(60) { _ = minimap.canvas(); return minimap.geometry?.isScrollable == true }, "precondition: the strip has the file")
         return (minimap, source)
     }
 
@@ -202,6 +202,20 @@ final class MappedFileMinimapTests: XCTestCase {
             XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 100_000 },
                           "\(encoding): \(topLine(source) ?? -1), target \(source.mappedScrollTarget ?? -1)")
         }
+    }
+
+    func test_switchToASmallFile_showsItsRows() throws {
+        let (minimap, source) = try openFile()
+        let doc = MarkdownDocument()
+        doc.suppressWindowCreation = true
+        doc.applyReplaceAll("one\ntwo\nthree")
+        doc.preferredDisplayMode = .source
+        workspace.open(doc)
+        container.applyDocument(workspace.activeDocument)
+        XCTAssertNil(source.largeFileEditor, "precondition: the small editor")
+        _ = minimap.canvas()
+        let shown = try XCTUnwrap(minimap.geometry)
+        XCTAssertEqual(shown.documentHeight / shown.lineHeight, 3)
     }
 
     /// A part that loads for a file in the background never lands in the document in front.

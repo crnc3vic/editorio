@@ -31,10 +31,20 @@ final class MinimapGeometryTests: XCTestCase {
         let last: CGFloat = 17_000 - 816
         for part: CGFloat in [0, 0.25, 0.5, 1] {
             let shown = geometry(top: last * part)
-            XCTAssertEqual(shown.offset, ((2000 - 816) * part).rounded())
-            XCTAssertEqual(shown.boxTop, ((816 - 96) * part).rounded())
+            XCTAssertEqual(shown.offset, ((2000 - 816) * part).rounded(.down))
+            XCTAssertEqual(shown.boxTop, (816 - 96) * part, accuracy: 1)
             // The box lies over the rows that the editor shows.
-            XCTAssertEqual(shown.offset + shown.boxTop, shown.viewportTop * shown.scale, accuracy: 1.01)
+            XCTAssertEqual(shown.offset + shown.boxTop, shown.viewportTop * shown.scale, accuracy: 0.51)
+        }
+    }
+
+    /// Places read from Sublime Text: 60,003 rows of 15 points.
+    func test_pixels_areThoseMeasured() {
+        for (top, offset, box, bottom): (CGFloat, CGFloat, CGFloat, CGFloat) in [
+            (3_000, 397, 3, 112), (3_397, 450, 3, 112), (3_794, 502, 4, 113), (4_191, 555, 4, 113), (4_588, 608, 4, 113), (4_985, 660, 5, 113)
+        ] {
+            let shown = MinimapGeometry(documentHeight: 60_003 * 15, lineHeight: 15, viewportTop: top, viewportHeight: 816, stripHeight: 816)
+            XCTAssertEqual([shown.offset, shown.boxTop, shown.boxBottom], [offset, box, bottom], "at \(top)")
         }
     }
 
@@ -63,7 +73,7 @@ final class MinimapGeometryTests: XCTestCase {
         for distance: CGFloat in [1, 100, 719] {
             var moved = shown
             moved.viewportTop = shown.top(draggedFrom: 0, by: distance)
-            XCTAssertEqual(moved.boxTop, distance)
+            XCTAssertEqual(moved.boxTop, distance, accuracy: 1)
         }
         XCTAssertEqual(shown.top(draggedFrom: 0, by: -50), 0)
         XCTAssertEqual(shown.top(draggedFrom: 0, by: 5_000), 17_000 - 816)

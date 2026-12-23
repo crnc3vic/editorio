@@ -27,9 +27,9 @@ changes its size while the text scrolls.
 
 `fraction` is the scroll position from 0 to 1.
 
-- The text moves up by `fraction × (text height − strip height)`, both in strip points.
-- The top of the box is at `fraction × (min(strip height, text height) − box height)`.
-- Both land on whole pixels.
+- The text moves up by `fraction × (text height − strip height)`, in strip points, rounded down to a pixel.
+- The box covers the rows that the editor shows, where the strip has them: from `top × scale − shift`,
+  each edge at the nearest pixel. So it goes from the top of the strip to its bottom, or to the end of a short text.
 
 ## Drawing
 
@@ -38,7 +38,7 @@ changes its size while the text scrolls.
 - Each letter is one or two pixels wide. A pixel shows the share of it that the real letter covers:
   `0.956 × share ^ 0.6`. The font's own box fills the row, whatever the line spacing is.
 - A letter between two pixels gives its ink to both, by its place.
-- The colours are those of the text. Spaces, tabs, the caret, its line and the line numbers do not show.
+- The colours are those of the text; an emoji gets the colour of its text too. Spaces, tabs, the caret, its line and the line numbers do not show.
 - The selection fills its rows in the selection colour. A row that is selected with its line end is filled to the edge.
 - The box is grey (`50 %`) at a quarter, over every theme.
 

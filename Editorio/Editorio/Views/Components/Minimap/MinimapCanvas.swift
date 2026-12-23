@@ -60,7 +60,6 @@ final class MinimapCanvas {
         let place = x + glyph.offset
         guard place > -8, place < Float(width) else { return }
         let first = Int(place.rounded(.down)), part = UInt32((place - Float(first)) * 256)
-        let ink = glyph.color ?? color
         for line in 0..<glyph.rows {
             let y = row + line
             guard y >= 0, y < height else { continue }
@@ -68,8 +67,8 @@ final class MinimapCanvas {
                 let alpha = (UInt32(glyph.alpha[line * glyph.columns + column]) * color.alpha) >> 8
                 guard alpha > 0 else { continue }
                 let left = first + column
-                if left >= 0, left < width { blend(y * width + left, ink, (alpha * (256 - part)) >> 8) }
-                if part > 0, left + 1 >= 0, left + 1 < width { blend(y * width + left + 1, ink, (alpha * part) >> 8) }
+                if left >= 0, left < width { blend(y * width + left, color, (alpha * (256 - part)) >> 8) }
+                if part > 0, left + 1 >= 0, left + 1 < width { blend(y * width + left + 1, color, (alpha * part) >> 8) }
             }
         }
     }

@@ -17,8 +17,6 @@ struct MinimapGlyph {
     var rows: Int
     /// 0...256, row by row.
     var alpha: [UInt16]
-    /// An emoji has its own colour.
-    var color: MinimapColor?
 }
 
 /// The glyphs of the text at one scale.
@@ -73,18 +71,14 @@ final class MinimapGlyphs {
         CTFontDrawGlyphs(font, &glyphs, &origin, 1, context)
         guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
 
-        // Ink per source pixel, rows from the top.
+        // Ink per source pixel, rows from the top. An emoji gets the colour of the text: only its shape counts.
         let channel = isColored ? 3 : 1
         var first = width, last = -1
-        var color = (red: 0, green: 0, blue: 0, alpha: 0)
         for y in 0..<height {
             for x in 0..<width {
                 let at = (y * width + x) * 4
                 guard data[at] > 0 || data[at + 1] > 0 || data[at + 2] > 0 else { continue }  // smoothed edges count
                 (first, last) = (min(first, x), max(last, x))
-                guard isColored else { continue }
-                color.blue += Int(data[at]); color.green += Int(data[at + 1])
-                color.red += Int(data[at + 2]); color.alpha += Int(data[at + 3])
             }
         }
         guard last >= first else { return nil }
@@ -112,10 +106,6 @@ final class MinimapGlyphs {
         let alpha = covered.map { UInt16((Self.ink * pow(min(1, $0), Self.gamma) * 256).rounded()) }
         guard alpha.contains(where: { $0 > 0 }) else { return nil }
         let offset = (max(0, CGFloat(first - left)) * scale).rounded(.down)
-        guard isColored, color.alpha > 0 else { return MinimapGlyph(offset: Float(offset), columns: columns, rows: rows, alpha: alpha) }
-        return MinimapGlyph(offset: Float(offset), columns: columns, rows: rows, alpha: alpha,
-                            color: MinimapColor(red: UInt32(min(255, color.red * 255 / color.alpha)),
-                                                green: UInt32(min(255, color.green * 255 / color.alpha)),
-                                                blue: UInt32(min(255, color.blue * 255 / color.alpha))))
+        return MinimapGlyph(offset: Float(offset), columns: columns, rows: rows, alpha: alpha)
     }
 }

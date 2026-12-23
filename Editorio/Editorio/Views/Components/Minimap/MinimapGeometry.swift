@@ -32,23 +32,25 @@ struct MinimapGeometry: Equatable {
     private var maxTop: CGFloat { max(0, documentHeight - viewportHeight) }
     private var fraction: CGFloat { maxTop > 0 ? min(1, max(0, viewportTop / maxTop)) : 0 }
 
-    /// How far the text has moved up under the strip.
-    var offset: CGFloat { snapped(max(0, contentHeight - stripHeight) * fraction) }
+    /// How far the text has moved up under the strip, in whole pixels.
+    var offset: CGFloat { (max(0, contentHeight - stripHeight) * fraction / pixel + 0.001).rounded(.down) * pixel }
 
     /// The box over the part that the editor shows. It keeps its height at the end of a short text.
     var boxHeight: CGFloat { viewportHeight * scale }
     private var travel: CGFloat { max(0, min(stripHeight, contentHeight) - boxHeight) }
-    var boxTop: CGFloat { snapped(travel * fraction) }
+    /// It covers the rows that the editor shows, where the strip has them.
+    var boxTop: CGFloat { snapped(viewportTop * scale - offset) }
+    var boxBottom: CGFloat { snapped(viewportTop * scale - offset + boxHeight) }
     private func snapped(_ y: CGFloat) -> CGFloat { (y / pixel).rounded() * pixel }
 
     var isScrollable: Bool { maxTop > 0 }
-    func boxContains(_ y: CGFloat) -> Bool { y >= boxTop && y < boxTop + boxHeight }
+    func boxContains(_ y: CGFloat) -> Bool { y >= boxTop && y < boxBottom }
 
     /// The place in the text, in points of the editor, at a height in the strip.
     func documentY(atStripY y: CGFloat) -> CGFloat { (offset + y) / scale }
 
     /// The top of the editor's window that puts a row in its middle.
-    func top(centring rowMiddle: CGFloat) -> CGFloat { min(maxTop, max(0, rowMiddle - viewportHeight / 2)) }
+    func top(centring rowMiddle: CGFloat) -> CGFloat { min(maxTop, max(0, (rowMiddle - viewportHeight / 2).rounded())) }
 
     /// The top of the editor's window when the box has been dragged from `start` by `distance`:
     /// the box stays under the pointer.

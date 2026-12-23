@@ -280,6 +280,15 @@ extension SourceViewController {
         }
     }
 
+    /// D-080: remember where the user was in the tab being left, so the round trip brings the caret and
+    /// viewport back. Runs before the container changes its layout for `document`: a new width moves the
+    /// text. The large-file editor owns its own text view; not covered here.
+    func rememberPlace(leavingFor document: MarkdownDocument?) {
+        guard let outgoing = activeDocument, outgoing !== document, !isUsingLargeFileEditor else { return }
+        EditorViewStateStore.shared.save(EditorViewState(selectedRange: textView.selectedRange(),
+                                                         scrollOrigin: scrollView.contentView.bounds.origin), for: outgoing)
+    }
+
     /// D-080: put the viewport back where this document's tab left it. Runs
     /// from `relayoutAfterUnhide(restoreScrollOrigin: true)` — TAB ACTIVATION
     /// ONLY, never split enter/exit (those must keep the viewport the user is

@@ -38,22 +38,61 @@ enum MinimapRowWalk {
         }
     }
 
+    /// The row that is being filled.
+    private struct Row {
+        var x = 0.0
+        /// The character before; nothing breaks at the start of a row.
+        var before = MinimapLineBreaks.Class.quote
+        var startsWord = true
+        /// The last place where the row can end, and its x.
+        var breakUnit = -1, breakUTF16 = 0, breakX = 0.0
+        /// The place after the spaces just read, and the character before them.
+        var spaceUnit = -1, spaceUTF16 = 0, spaceX = 0.0
+        var beforeSpace = MinimapLineBreaks.Class.letter
+
+        @inline(__always)
+        mutating func addSpace(_ width: Double, endUnit: Int, endUTF16: Int) {
+            x += width
+            if spaceUnit < 0 { beforeSpace = before }
+            (spaceUnit, spaceUTF16, spaceX) = (endUnit, endUTF16, x)
+        }
+
+        /// The row can end before the character at `unit`, after the spaces if there are any.
+        @inline(__always)
+        mutating func allowBreak(unit: Int, utf16: Int) {
+            (breakUnit, breakUTF16, breakX) = spaceUnit >= 0 ? (spaceUnit, spaceUTF16, spaceX) : (unit, utf16, x)
+        }
+
+        /// Where the row ends when a character of `width` at `unit` does not fit any more: at the last
+        /// place that allows it, or before that character. The rest goes on in the next row.
+        @inline(__always)
+        mutating func end(before unit: Int, _ utf16: Int, width: Double, limit: Double, start: Int) -> (unit: Int, utf16: Int) {
+            defer { breakUnit = -1 }
+            guard breakUnit > start, x - breakX + width <= limit else {
+                x = 0
+                return (unit, utf16)
+            }
+            x -= breakX
+            return (breakUnit, breakUTF16)
+        }
+    }
+
+    /// The end of a line, or a character without width: how many units it takes, and whether the line ends.
+    @inline(__always)
+    private static func control<Units: MinimapUnits>(_ units: inout Units, _ scalar: UInt32, at: Int, count: Int, end: Int) -> (units: Int, endsLine: Bool) {
+        guard scalar == 0x0A || scalar == 0x0D || scalar >= 0x85 else { return (count, false) }
+        let isPair = scalar == 0x0D && at + count < end && units.character(at: at + count, end: end).scalar == 0x0A
+        return (isPair ? count + 1 : count, true)
+    }
+
     @inline(__always)
     static func run<Units: MinimapUnits>(_ source: Units, from start: Mark, to end: Int, wrap: MinimapWrap,
                                          onRow: (Mark) -> Bool) -> Mark {
         var units = source
         let table = wrap.table, asciiWidth = table.ascii, asciiClass = table.asciiClass
         let limit = wrap.width + 0.01, tab = wrap.tabWidth
-        var current = start
-        var at = start.unit, utf16 = start.utf16
-        var x = 0.0
-        var before = MinimapLineBreaks.Class.quote  // nothing breaks at the start of a row
-        var afterNumber = false
-        var breakUnit = -1, breakUTF16 = 0, breakX = 0.0
-        var spaceUnit = -1, spaceUTF16 = 0, spaceX = 0.0  // after the spaces just read
-        var beforeSpace = MinimapLineBreaks.Class.letter
-        var startsWord = true
-        var advance = Advance()
+        var current = start, at = start.unit, utf16 = start.utf16
+        var row = Row(), afterNumber = false, advance = Advance()
 
         @inline(__always) func isDigit(_ offset: Int) -> Bool {
             offset < end && units.character(at: offset, end: end).scalar &- 0x30 < 10
@@ -62,21 +101,13 @@ enum MinimapRowWalk {
         while at < end {
             let (scalar, count) = units.character(at: at, end: end)
             if scalar < 0x20 || scalar == 0x85 || scalar == 0x2028 || scalar == 0x2029, scalar != 0x09 {
-                guard scalar == 0x0A || scalar == 0x0D || scalar >= 0x85 else {  // no width
-                    at += count
-                    utf16 += 1
-                    continue
-                }
-                at += count
-                utf16 += 1
-                if scalar == 0x0D, at < end, units.character(at: at, end: end).scalar == 0x0A { at += 1; utf16 += 1 }
+                let control = control(&units, scalar, at: at, count: count, end: end)
+                at += control.units
+                utf16 += control.endsLine ? control.units - count + 1 : 1
+                guard control.endsLine else { continue }
                 current = Mark(unit: at, utf16: utf16, row: current.row + 1)
                 guard onRow(current) else { return current }
-                x = 0
-                before = .quote
-                breakUnit = -1
-                spaceUnit = -1
-                startsWord = true
+                row = Row()
                 continue
             }
             let kind = scalar < 0x80 ? asciiClass[Int(scalar)] : table.lineBreakClass(scalar)
@@ -87,11 +118,9 @@ enum MinimapRowWalk {
                 continue  // at the end of the line
             }
             if kind == .space {
-                if scalar == 0x09 { x += tab - x.truncatingRemainder(dividingBy: tab) } else { x += Double(table.advance(scalar)) }
                 at += count
                 utf16 += length
-                if spaceUnit < 0 { beforeSpace = before }
-                (spaceUnit, spaceUTF16, spaceX) = (at, utf16, x)
+                row.addSpace(scalar == 0x09 ? tab - row.x.truncatingRemainder(dividingBy: tab) : Double(table.advance(scalar)), endUnit: at, endUTF16: utf16)
                 afterNumber = false
                 continue
             }
@@ -105,36 +134,28 @@ enum MinimapRowWalk {
                 utf16 += length
                 continue
             }
-            if spaceUnit >= 0 {
+            if row.spaceUnit >= 0 {
                 // " .5" is a number, " ." is not.
                 let startsNumber = kind == .closing && scalar < 0x40 && scalar != 0x29 && isDigit(at + count)
-                if MinimapLineBreaks.allowsSpace(between: beforeSpace, and: kind, beforeDigit: startsNumber) {
-                    (breakUnit, breakUTF16, breakX) = (spaceUnit, spaceUTF16, spaceX)
-                }
-                spaceUnit = -1
-                startsWord = true
+                if MinimapLineBreaks.allowsSpace(between: row.beforeSpace, and: kind, beforeDigit: startsNumber) { row.allowBreak(unit: at, utf16: utf16) }
+                row.spaceUnit = -1
+                row.startsWord = true
             } else {
-                if MinimapLineBreaks.allows(before, kind, afterNumber: afterNumber, startsWord: startsWord),
-                   !(before == .sign && kind == .opening && isDigit(at + count)) {  // "+(4)" is a number too
-                    (breakUnit, breakUTF16, breakX) = (at, utf16, x)
+                if MinimapLineBreaks.allows(row.before, kind, afterNumber: afterNumber, startsWord: row.startsWord)
+                    && !(row.before == .sign && kind == .opening && isDigit(at + count)) {  // "+(4)" is a number too
+                    row.allowBreak(unit: at, utf16: utf16)
                 }
-                startsWord = startsWord && at == current.unit
+                row.startsWord = row.startsWord && at == current.unit
             }
-            if x + width > limit, x > 0 {
-                if breakUnit > current.unit, x - breakX + width <= limit {
-                    current = Mark(unit: breakUnit, utf16: breakUTF16, row: current.row + 1)
-                    x -= breakX
-                } else {
-                    current = Mark(unit: at, utf16: utf16, row: current.row + 1)
-                    x = 0
-                }
-                breakUnit = -1
+            if row.x + width > limit, row.x > 0 {
+                let next = row.end(before: at, utf16, width: width, limit: limit, start: current.unit)
+                current = Mark(unit: next.unit, utf16: next.utf16, row: current.row + 1)
                 guard onRow(current) else { return current }
             }
-            x += width
+            row.x += width
             at += count
             utf16 += length
-            before = kind
+            row.before = kind
             afterNumber = kind == .digit || (afterNumber && (kind == .closing || kind == .brace || kind == .slash))
         }
         current.utf16 = utf16
@@ -149,13 +170,15 @@ enum MinimapRowWalk {
     /// ends, or nil when `onRow` stopped.
     private static func typeset<Units: MinimapUnits>(_ units: inout Units, from row: inout Mark, to end: Int, wrap: MinimapWrap,
                                                      onRow: (Mark) -> Bool) -> (unit: Int, utf16: Int)? {
+        var piece = typesetUnits
         while true {
+            let first = row.unit
             var text: [UInt16] = [], offsets: [Int] = []  // the unit offset of each UTF-16 unit
             var at = row.unit, isLineEnd = true
             while at < end {
                 let (scalar, count) = units.character(at: at, end: end)
                 if scalar == 0x0A || scalar == 0x0D || scalar == 0x85 || scalar == 0x2028 || scalar == 0x2029 { break }
-                if text.count >= typesetUnits { isLineEnd = false; break }
+                if text.count >= piece { isLineEnd = false; break }
                 for unit in String(Unicode.Scalar(scalar) ?? "\u{FFFD}").utf16 {
                     text.append(unit)
                     offsets.append(at)
@@ -171,9 +194,10 @@ enum MinimapRowWalk {
                 guard index < text.count else { break }
                 row = Mark(unit: offsets[index], utf16: start + index, row: row.row + 1)
                 guard onRow(row) else { return nil }
-                if !isLineEnd, index > typesetUnits / 2 { break }  // read on from this row
+                if !isLineEnd, index > piece / 2 { break }  // read on from this row
             }
             if isLineEnd { return (at, start + text.count) }
+            piece = row.unit == first ? piece * 2 : typesetUnits  // one row can hold more than a piece: spaces and marks hang on
         }
     }
 }

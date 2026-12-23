@@ -59,6 +59,17 @@ final class MinimapRowIndexTests: XCTestCase {
         }
     }
 
+    /// Spaces and marks hang on to their row, however many there are.
+    func test_aRowOfManyThousandCharacters_ends() {
+        let wrap = MinimapWrap(font: font, width: 800)
+        for (name, sample) in ["spaces": "\u{05D0}" + String(repeating: " ", count: 40_000) + "x\nnext", "marks": "a" + String(repeating: "\u{0301}", count: 9_000) + "\nnext",
+                               "zero width": "\u{0627}" + String(repeating: "\u{200B}", count: 9_000) + "\nnext"] {
+            let text = MinimapText(sample as NSString), index = MinimapRowIndex(text, wrap: wrap)
+            XCTAssertLessThan(index.rowCount, 40_000, name)
+            XCTAssertEqual(index.starts(of: (index.rowCount - 1)..<index.rowCount, in: text).first?.utf16, (sample as NSString).length - 4, name)
+        }
+    }
+
     func test_edits_giveTheRowsOfANewIndex() {
         let wrap = MinimapWrap(font: font, width: 310)
         let text = NSMutableString(string: Self.samples.keys.sorted().map { Self.samples[$0]! }.joined(separator: "\n"))

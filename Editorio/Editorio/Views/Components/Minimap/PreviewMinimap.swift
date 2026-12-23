@@ -16,9 +16,12 @@ final class PreviewMinimap: MinimapSource {
 
     private var rows: PreviewRows?
     private var layoutKey: LayoutKey?
-    private var wantedKey: LayoutKey?
+    /// The rows that are wanted next, and since when.
+    private var wanted: (key: LayoutKey, since: CFTimeInterval)?
+    private var isBuilding = false
+    /// How often the whole text was laid out.
+    private(set) var buildCount = 0
     private var content: NSAttributedString?
-    private var generation = 0
     private var glyphs: MinimapGlyphs?
     private var items: [Int: [Item]] = [:]
     private var images: [ObjectIdentifier: CGImage] = [:]
@@ -78,21 +81,34 @@ final class PreviewMinimap: MinimapSource {
         let padding = container.lineFragmentPadding, width = container.size.width - 2 * padding
         guard width > 0, width < 100_000 else { return rows }
         let key = LayoutKey(content: ObjectIdentifier(shown), width: width, zoom: controller.zoomLevel)
-        guard key != layoutKey, key != wantedKey, let storage = textView.textStorage else { return rows }
-        wantedKey = key
-        generation += 1
-        let expected = generation, text = storage.copy() as? NSAttributedString ?? shown
+        guard key != layoutKey, let storage = textView.textStorage else { return rows }
+        if wanted?.key != key { wanted = (key, CACurrentMediaTime()) }
+        guard !isBuilding, isSettled(key) else { return rows }  // one at a time: each lays out the whole text
+        isBuilding = true
+        buildCount += 1
+        let text = storage.copy() as? NSAttributedString ?? shown
         let usesTextKit2 = textView is EditorTextView
         DispatchQueue.global(qos: .userInitiated).async {
             let built = PreviewRows.build(text, width: width, padding: padding, usesTextKit2: usesTextKit2)
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == expected else { return }
-                (self.rows, self.content, self.layoutKey, self.wantedKey) = (built, text, key, nil)
-                (self.items, self.images) = ([:], [:])
-                self.onChange?()
+                guard let self else { return }
+                self.isBuilding = false
+                if self.wanted?.key.content == key.content {
+                    (self.rows, self.content, self.layoutKey) = (built, text, key)
+                    (self.items, self.images) = ([:], [:])
+                }
+                self.onChange?()  // goes on to newer rows, if the text or the width has changed since
             }
         }
         return rows
+    }
+
+    /// A new text is laid out at once; a new width when it has been the same for a moment.
+    private func isSettled(_ key: LayoutKey) -> Bool {
+        guard let layoutKey, layoutKey.content == key.content else { return true }
+        let rest = 0.1 - (CACurrentMediaTime() - (wanted?.since ?? 0))
+        if rest > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + rest + 0.005) { [weak self] in self?.onChange?() } }
+        return rest <= 0
     }
 
     // MARK: - The reader's place
@@ -134,11 +150,12 @@ final class PreviewMinimap: MinimapSource {
             return SplitAnchorScroll.writeAbsoluteY(max(0, textView.frame.height - visible), to: scrollView)
         }
         let row = rows.rows[rows.index(at: y)]
-        guard !(textView is EditorTextView) else {
+        let hidden = row.height > 0 ? max(0, y - row.y) / row.height : 0
+        if let large = textView as? EditorTextView {
+            if large.stableGeometry?.scroll(toOffset: row.start, hidden: hidden * row.height) == true { return }
             SplitAnchorScroll.scroll(scrollView, documentView: textView, toOffset: row.start)
             return
         }
-        let hidden = row.height > 0 ? max(0, y - row.y) / row.height : 0
         MinimapTopLine.clipY(offset: row.start, hidden: hidden, in: textView)
             .map { SplitAnchorScroll.writeAbsoluteY(y == 0 ? 0 : $0, to: scrollView) }
     }
@@ -166,7 +183,8 @@ final class PreviewMinimap: MinimapSource {
                 canvas.fill(x: left...max(left, left + item.width * pixels.scale), rows: top..<(top + height), background)
             }
         }
-        for mark in marks() {
+        let shownText = (shown.first?.row.start ?? 0)..<(shown.last?.row.end ?? 0)
+        for mark in marks(in: shownText) {
             for (row, top, height, items) in shown where row.start < mark.range.upperBound && row.end > mark.range.lowerBound {
                 let inside = items.filter { mark.range.contains($0.offset) }
                 guard let first = inside.first, let last = inside.last else { continue }
@@ -241,14 +259,15 @@ final class PreviewMinimap: MinimapSource {
 
     private struct Mark { let range: Range<Int>, color: MinimapColor, isSelection: Bool }
 
-    private func marks() -> [Mark] {
+    private func marks(in range: Range<Int>) -> [Mark] {
         guard let textView else { return [] }
         let selection = MinimapColor(textView.selectedTextAttributes[.backgroundColor] as? NSColor ?? .selectedTextBackgroundColor)
         var found = textView.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
             .map { Mark(range: $0.location..<NSMaxRange($0), color: selection, isSelection: true) }
         guard let container = controller?.parent as? ContentContainerViewController, let hits = container.findMarks(inSource: false) else { return found }
-        let color = MinimapColor(hits.color)
-        found += hits.ranges.map { Mark(range: $0.location..<NSMaxRange($0), color: color, isSelection: false) }
+        let color = MinimapColor(hits.color), first = hits.ranges.firstIndex { NSMaxRange($0) > range.lowerBound } ?? hits.ranges.count
+        found += hits.ranges[first...].prefix { $0.location < range.upperBound }
+            .map { Mark(range: $0.location..<NSMaxRange($0), color: color, isSelection: false) }
         return found
     }
 }

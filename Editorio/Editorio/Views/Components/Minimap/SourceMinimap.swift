@@ -349,7 +349,7 @@ final class SourceMinimap: MinimapSource {
                       _ rowPixels: Int, _ skipped: Int) {
         for (line, row) in shown.enumerated() where row.start.utf16 < mark.range.upperBound && row.utf16End > mark.range.lowerBound {
             let from = row.x(of: max(mark.range.lowerBound, row.start.utf16)) * pixels.scale
-            let goesOn = mark.isSelection && mark.range.upperBound >= row.utf16End
+            let goesOn = mark.isSelection && (mark.range.upperBound > row.utf16End || (row.endsLine && mark.range.upperBound == row.utf16End))
             let to = goesOn ? CGFloat(canvas.width) : row.x(of: mark.range.upperBound) * pixels.scale
             let top = line * rowPixels - skipped
             if to > from { canvas.fill(x: from...to, rows: top..<(top + rowPixels), mark.color) }
