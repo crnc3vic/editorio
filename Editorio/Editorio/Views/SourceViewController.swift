@@ -2411,6 +2411,8 @@ class SourceViewController: NSViewController {
     /// The file line on its way to the top of the view; a jump also gives the column to show.
     var mappedScrollTarget: Int? { didSet { mappedScrollColumn = nil } }
     var mappedScrollColumn: (offset: Int, hidden: CGFloat)?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0, slideRetry: (until: CFTimeInterval, isWaiting: Bool)?  // N5r (see windowDidLoad)
+    /// The last place of `placeMappedLine`, good while the view stands there.
+    var mappedPlace: (offset: Int, hidden: CGFloat, clipY: CGFloat, load: UInt64)?
 
     /// Slide the resident window so `line` becomes visible, for find
     /// navigation (UX-01). Unlike `checkWindowSlide` this is not scroll-driven:

@@ -44,10 +44,19 @@ extension SourceViewController {
                 self.largeFileEditor?.republishScrollPosition()
                 if self.slideRetry?.isWaiting == false { self.slideRetry = nil }  // nobody asks any more
             }
-            largeFileEditor?.editorView.needsLayout = true
+            layOutTopAgain()
         }
         slideRetry = (until, true)
         return nil
+    }
+
+    /// TextKit took the text away from the view, maybe just after a jump: then the jump's exact place counts.
+    private func layOutTopAgain() {
+        guard let editor = largeFileEditor else { return }
+        editor.editorView.needsLayout = true
+        guard let place = mappedPlace, place.load == windowLoadGeneration,
+              abs(editor.editorScrollView.contentView.bounds.minY - place.clipY) < 1 else { return }
+        editor.scrollGeometry?.scroll(toOffset: place.offset, hidden: place.hidden)
     }
 
     /// Puts a 0-based file line at the top of the view, or a character in it, with
@@ -99,10 +108,12 @@ extension SourceViewController {
         } else if !geometry.scroll(toOffset: offset, hidden: mappedScrollColumn?.hidden ?? 0) {
             SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: offset)
         }
-        let drags = mappedDrags
+        let drags = mappedDrags, hidden = mappedScrollColumn?.hidden ?? 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self, self.mappedScrollTarget == line, self.mappedDrags == drags else { return }
             self.mappedScrollTarget = nil
+            let clipY = self.largeFileEditor?.editorScrollView.contentView.bounds.minY
+            self.mappedPlace = isLast ? nil : clipY.map { (offset, hidden, $0, self.windowLoadGeneration) }
             self.largeFileEditor?.republishScrollPosition()
         }
     }
