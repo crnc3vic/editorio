@@ -2463,11 +2463,12 @@ class SourceViewController: NSViewController {
 
         // The line at the top. The fraction is one of wrapped rows: with long lines on one side it is
         // thousands of lines off, and the part loaded for it would not hold the reader's line. So a view
-        // that has no text at its top for a moment is asked again, up to a second.
+        // that has no text at its top is laid out and asked again, up to a second.
         let topLine = topMappedLine
         if topLine == nil, slideRetries < 20 {
             slideRetries += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.largeFileEditor?.republishScrollPosition() }
+            largeFileEditor?.editorView.needsLayout = true
             return
         }
         slideRetries = 0
