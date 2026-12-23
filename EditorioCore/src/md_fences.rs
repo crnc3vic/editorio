@@ -103,6 +103,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lines_that_end_in_cr_have_the_colours_of_lf() {
+        let hl = crate::highlighter::Highlighter::new();
+        let lf = "# Title\n\n```rust\nlet a = 1;\n```\n\n- prose **bold** and `code`\n\n> é\n";
+        let spans = |text: &str| {
+            let spans = hl.highlight(text, Some("markdown"));
+            spans
+                .iter()
+                .map(|s| (s.byte_start, s.byte_end, s.kind))
+                .collect::<Vec<_>>()
+        };
+        assert!(spans(lf).len() > 3);
+        assert_eq!(spans(&lf.replace('\n', "\r")), spans(lf));
+    }
+
+    #[test]
     fn test_fenced_block_is_code_and_prose_after_it_is_not() {
         let hl = crate::highlighter::Highlighter::new();
         let src = "```rust\nlet a = `x`;\n```\n\nprose **bold** and `code`\n";

@@ -152,6 +152,8 @@ impl Highlighter {
             .or_else(|| self.language_patterns.get("markdown"))
             .unwrap();
 
+        // The patterns and the fences know a line by its LF. The offsets stay the same.
+        let source = &*crate::line_ends::cr_as_lf(source);
         let mut spans = Vec::with_capacity(source.len() / 10);
 
         for rule in patterns {

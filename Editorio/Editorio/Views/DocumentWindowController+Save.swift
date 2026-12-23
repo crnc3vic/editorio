@@ -111,49 +111,41 @@ extension DocumentWindowController {
             self?.saveFileTypeHandler = nil
             
             guard response == .OK, let url = savePanel.url else { return }
-            do {
-                // Determine type name from the chosen extension
-                let chosenExt = url.pathExtension.lowercased()
-                let typeName: String
-                if FileTypeDescriptor.isMarkdownExtension(chosenExt) {
-                    typeName = MarkdownDocument.markdownTypeName
-                } else if FileTypeDescriptor.isCodeExtension(chosenExt) {
-                    typeName = MarkdownDocument.sourceCodeTypeName
-                } else {
-                    typeName = MarkdownDocument.plainTextTypeName
-                }
-                try doc.write(to: url, ofType: typeName)
-                doc.fileURL = url
-                doc.updateChangeCount(.changeCleared)
-                // Record what we just wrote as the on-disk state. Every other
-                // write path does this (`MarkdownDocument.save(_:)`, the sweep,
-                // the terminate/close flush); ⇧⌘S was the one that did not, so
-                // the hash baseline still described the PREVIOUS file and the
-                // next sweep saw a difference and fired a redundant autosave of
-                // content already on disk.
-                AutosaveManager.shared.recordSavedState(doc)
-                window.title = url.lastPathComponent
-                
-                // Detect the new document kind from the saved extension
-                // and update the document if the kind changed (e.g., untitled → markdown)
-                let newKind = FileTypeDescriptor.detect(from: url)
-                if newKind != doc.documentKind {
-                    doc.setDocumentKind(newKind)
-                }
-                
-                // **UX-15:** the tab pill derives its label from
-                // `fileURL.lastPathComponent`, so renaming the document is
-                // invisible to it until the workspace announces the change.
-                // Without this the pill stays "Untitled" after ⇧⌘S even
-                // though the window title is already correct.
-                self?.workspace.noteDocumentMetadataChanged()
-                
-            } catch {
+            self?.save(doc, as: url)
+        }
+    }
+
+    /// Writes `doc` to `url` and makes that its file. NSDocument does it, because it remembers more of a
+    /// file than the address: with a plain write, the next save asks about a change by another application.
+    func save(_ doc: MarkdownDocument, as url: URL) {
+        // Determine type name from the chosen extension
+        let chosenExt = url.pathExtension.lowercased()
+        let typeName: String
+        if FileTypeDescriptor.isMarkdownExtension(chosenExt) {
+            typeName = MarkdownDocument.markdownTypeName
+        } else if FileTypeDescriptor.isCodeExtension(chosenExt) {
+            typeName = MarkdownDocument.sourceCodeTypeName
+        } else {
+            typeName = MarkdownDocument.plainTextTypeName
+        }
+        doc.save(to: url, ofType: typeName, for: .saveAsOperation) { [weak self] error in
+            if let error {
                 #if DEBUG
                 NSLog("[SAVE] Save As FAILED: %@", error.localizedDescription)
                 #endif
                 doc.presentError(error)
+                return
             }
+            // Record what we just wrote as the on-disk state. Every other
+            // write path does this (`MarkdownDocument.save(_:)`, the sweep,
+            // the terminate/close flush); without it the next sweep sees a
+            // difference and fires a redundant autosave of content already on disk.
+            AutosaveManager.shared.recordSavedState(doc)
+            self?.window?.title = url.lastPathComponent
+            // **UX-15:** the tab pill derives its label from
+            // `fileURL.lastPathComponent`, so renaming the document is
+            // invisible to it until the workspace announces the change.
+            self?.workspace.noteDocumentMetadataChanged()
         }
     }
     

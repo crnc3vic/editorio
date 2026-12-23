@@ -122,9 +122,6 @@ fn check_spans(source: &str, spans: &[HighlightSpan]) -> Result<(), String> {
     Ok(())
 }
 
-/// The block index takes minutes on this file: see `block_index_ends_on_lines_that_end_in_cr`.
-const SLOW: &str = "limits/mapped-cr.md";
-
 fn check_parser(_: &TestFile, bytes: &[u8]) -> Result<(), String> {
     let source = String::from_utf8_lossy(bytes);
     let index = BlockIndex::build(&source);
@@ -152,15 +149,7 @@ fn check_parser(_: &TestFile, bytes: &[u8]) -> Result<(), String> {
 
 #[test]
 fn parser_ends_and_gives_valid_offsets() {
-    let files = manifest().into_iter().filter(|f| f.name != SLOW).collect();
-    on_files(files, check_parser);
-}
-
-#[test]
-#[ignore = "fault: the time for the block index grows with the square of the size when lines end in CR alone"]
-fn block_index_ends_on_lines_that_end_in_cr() {
-    let files = manifest().into_iter().filter(|f| f.name == SLOW).collect();
-    on_files(files, check_parser);
+    on_each_file(check_parser);
 }
 
 #[test]
@@ -229,8 +218,7 @@ fn check_source_viewport(
 
 #[test]
 fn viewports_have_valid_offsets() {
-    let files = manifest().into_iter().filter(|f| f.name != SLOW).collect();
-    on_files(files, |file, bytes| {
+    on_each_file(|file, bytes| {
         let Ok(source) = std::str::from_utf8(bytes) else {
             return Ok(());
         };
@@ -253,7 +241,6 @@ fn viewports_have_valid_offsets() {
 }
 
 #[test]
-#[ignore = "fault: a source viewport that starts inside a character reports an offset inside that character"]
 fn viewport_that_starts_inside_a_character_has_a_valid_offset() {
     let files = manifest()
         .into_iter()

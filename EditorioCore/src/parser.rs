@@ -4,6 +4,7 @@
 // We never build a full-document AST. For any given viewport query, we parse
 // only the bytes of the visible blocks (identified via the block-offset index).
 
+use crate::line_ends::cr_as_lf;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 pub use crate::block_index::BlockKind;
@@ -84,7 +85,8 @@ pub fn parse_events_for_range(source: &str) -> Vec<MarkdownEvent> {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS;
 
-    let parser = Parser::new_ext(source, options);
+    let source = cr_as_lf(source);
+    let parser = Parser::new_ext(&source, options);
     let mut events = Vec::with_capacity(source.len() / 20);
 
     for event in parser {
@@ -180,7 +182,8 @@ fn convert_tag_end(tag_end: &TagEnd) -> MarkdownTagEnd {
 /// Useful for feeding code blocks to the tree-sitter highlighter.
 pub fn extract_code_block_info(source: &str) -> Option<(String, Option<String>)> {
     let options = Options::ENABLE_GFM | Options::ENABLE_TABLES;
-    let parser = Parser::new_ext(source, options);
+    let source = cr_as_lf(source);
+    let parser = Parser::new_ext(&source, options);
 
     let mut in_code_block = false;
     let mut language: Option<String> = None;
