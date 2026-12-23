@@ -21,6 +21,8 @@ enum MinimapEditorAnchor {
         /// dfbc18e, row 2), so the minimap waits for the exact line instead.
         let topOffset: Int?
         let visibleLines: Int
+        /// The top line in a memory-mapped file, where the editor holds only a part of it.
+        var topFileLine: Int?
     }
 
     /// Wires drag-to-scroll and line tracking. `source` returns nil while the
@@ -40,13 +42,14 @@ enum MinimapEditorAnchor {
             guard let pane = SplitPane.source(of: source()) else { return }
             SplitAnchorScroll.scroll(pane.scrollView, documentView: pane.documentView, toOffset: offset)
         }
+        minimap.onScrollToFileLine = { source()?.scrollMappedFile(toLine: $0) }
     }
 
     static func viewport(of source: SourceViewController?) -> Viewport? {
         guard let source, let pane = SplitPane.source(of: source) else { return nil }
         let top = SplitAnchorScroll.topVisibleOffset(in: pane.documentView, scrollView: pane.scrollView, exact: true)
         let rows = pane.scrollView.contentView.bounds.height / rowHeight(fontSize: source.currentEditorFontSize())
-        return Viewport(topOffset: top, visibleLines: max(1, Int(rows)))
+        return Viewport(topOffset: top, visibleLines: max(1, Int(rows)), topFileLine: source.topMappedLine(atOffset: top))
     }
 
     private static var cachedRowHeight: (size: CGFloat, height: CGFloat) = (0, 1)
@@ -66,8 +69,9 @@ enum MinimapEditorAnchor {
     /// when the viewport has no exact top.
     static func fractions(for viewport: Viewport, in text: String, lineStarts: [Int],
                           lineCount: Int) -> (scroll: CGFloat, viewport: CGFloat)? {
-        guard let offset = viewport.topOffset,
-              let top = line(forUTF16Offset: offset, in: text, lineStarts: lineStarts) else { return nil }
+        guard let top = viewport.topFileLine ?? viewport.topOffset.flatMap({
+            line(forUTF16Offset: $0, in: text, lineStarts: lineStarts)
+        }) else { return nil }
         let visible = min(lineCount, viewport.visibleLines)
         let scroll = visible < lineCount ? min(1, CGFloat(top) / CGFloat(lineCount - visible)) : 0
         return (scroll, CGFloat(visible) / CGFloat(lineCount))

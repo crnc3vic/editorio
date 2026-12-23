@@ -150,15 +150,7 @@ final class MemoryMappedTextFile {
         data.withUnsafeBytes { rawBuffer in
             guard let basePtr = rawBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
 
-            var i = 0
-            while i < scanEnd {
-                if basePtr[i] == 0x0A {
-                    if i + 1 < fileSize {
-                        offsets.append(i + 1)
-                    }
-                }
-                i += 1
-            }
+            appendLineStarts(in: 0..<scanEnd, of: basePtr, to: &offsets)
         }
 
         let elapsed = CFAbsoluteTimeGetCurrent() - startTime
@@ -184,6 +176,20 @@ final class MemoryMappedTextFile {
         }
     }
 
+    /// Adds the start of each line that follows a line feed in `range`, unless
+    /// the file ends there. A line feed in UTF-16 is two bytes on an even
+    /// offset; a start between them would decode the whole part wrong.
+    private func appendLineStarts(in range: Range<Int>, of bytes: UnsafePointer<UInt8>, to starts: inout [Int]) {
+        guard encoding == .utf16LittleEndian || encoding == .utf16BigEndian else {
+            // Byte by byte: this saturates the memory bandwidth (~10 GB/s).
+            for i in range where bytes[i] == 0x0A && i + 1 < fileSize { starts.append(i + 1) }
+            return
+        }
+        let low = encoding == .utf16LittleEndian ? 0 : 1
+        for i in stride(from: range.lowerBound, to: range.upperBound, by: 2)
+        where i + 2 < fileSize && bytes[i + low] == 0x0A && bytes[i + 1 - low] == 0 { starts.append(i + 2) }
+    }
+
     /// How far the line scan has progressed (byte offset).
     private var scannedUpToByte: Int = 0
 
@@ -201,15 +207,7 @@ final class MemoryMappedTextFile {
                 var newOffsets: [Int] = []
                 newOffsets.reserveCapacity(chunkSize / 60)
 
-                var i = currentByte
-                while i < chunkEnd {
-                    if basePtr[i] == 0x0A {
-                        if i + 1 < fileSize {
-                            newOffsets.append(i + 1)
-                        }
-                    }
-                    i += 1
-                }
+                appendLineStarts(in: currentByte..<chunkEnd, of: basePtr, to: &newOffsets)
 
                 // Append to the main array (thread-safe: only scan queue writes).
                 self.lineOffsets.append(contentsOf: newOffsets)
@@ -231,20 +229,7 @@ final class MemoryMappedTextFile {
 
         data.withUnsafeBytes { rawBuffer in
             guard let basePtr = rawBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
-            let count = rawBuffer.count
-
-            // Fast byte-by-byte scan for 0x0A. On modern CPUs with
-            // prefetching, this saturates memory bandwidth (~10 GB/s).
-            var i = 0
-            while i < count {
-                if basePtr[i] == 0x0A {
-                    // The next line starts at i+1 (unless i is the last byte).
-                    if i + 1 < count {
-                        offsets.append(i + 1)
-                    }
-                }
-                i += 1
-            }
+            appendLineStarts(in: 0..<rawBuffer.count, of: basePtr, to: &offsets)
         }
 
         let elapsed = CFAbsoluteTimeGetCurrent() - startTime
@@ -315,7 +300,7 @@ final class MemoryMappedTextFile {
     /// Returns the text and the actual line range loaded.
     func extractWindow(centerLine: Int, windowSize: Int = defaultWindowLines) -> (text: String, range: Range<Int>) {
         let halfWindow = windowSize / 2
-        let start = max(0, centerLine - halfWindow)
+        let start = max(0, min(centerLine, lineCount - 1) - halfWindow)
         let end = min(lineCount, start + windowSize)
         let result = extractLines(start..<end)
         return (text: result.text, range: result.actualRange)

@@ -957,8 +957,8 @@ class ContentContainerViewController: NSViewController {
             hideSourceLoadingOverlay()
         }
 
-        // Push content to the unified minimap. For mmap files, use
-        // a placeholder — the full content is too large.
+        // Push content to the unified minimap. A memory-mapped file is
+        // read from disk, a few lines at a time.
         // **Order matters:** apply the theme BEFORE setting content
         // so the first bitmap pass already uses the per-line-class
         // palette (`heading`, `code`, etc.). Setting content first
@@ -972,8 +972,8 @@ class ContentContainerViewController: NSViewController {
         let theme = ThemeManager.shared.currentTheme
         editorMinimap?.applyTheme(background: theme.backgroundColor, textColor: theme.textColor)
         splitSourceMinimap?.applyTheme(background: theme.backgroundColor, textColor: theme.textColor)
-        if document.isMemoryMappedMode {
-            setMinimapContent("(Memory-mapped file — minimap unavailable for files > 50 MB)")
+        if let file = document.memoryMappedFile {
+            setMinimapContent(of: file)
         } else {
             setMinimapContent(document.markdownContent)
         }

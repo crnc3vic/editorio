@@ -190,6 +190,12 @@ extension ContentContainerViewController {
         }
     }
 
+    /// Shows a memory-mapped file in both minimaps.
+    func setMinimapContent(of file: MemoryMappedTextFile) {
+        editorMinimap?.setContent(of: file)
+        splitSourceMinimapForVisibility?.setContent(of: file)
+    }
+
     // MARK: - Restore + cross-window observation
 
     /// Applies the persisted preference and subscribes to sibling windows.

@@ -56,7 +56,7 @@ enum MinimapContentScan {
 
     /// Markdown heuristics only (no parser), so the minimap works while a large
     /// file's parse is still in flight.
-    private static func classify(_ line: UnsafeBufferPointer<UInt8>, inFence: inout Bool) -> LineClass {
+    static func classify(_ line: UnsafeBufferPointer<UInt8>, inFence: inout Bool) -> LineClass {
         let count = line.count
         var lead = 0
         while lead < count, line[lead] == space || line[lead] == tab { lead += 1 }

@@ -71,8 +71,7 @@ final class LargeFileEditorView: NSView, NSTextViewDelegate, EditorTextViewEditD
         let generation = contentLineIndexGeneration
         let snapshot = String(mirrorText)  // immutable copy; the build must not see edits
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let index = LineIndex()
-            index.rebuild(from: snapshot as NSString)
+            let index = LineIndex(lineFeedsIn: snapshot)
             DispatchQueue.main.async {
                 guard let self = self, self.contentLineIndexGeneration == generation else { return }
                 self.contentLineIndex = index

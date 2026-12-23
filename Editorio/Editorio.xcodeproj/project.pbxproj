@@ -319,6 +319,9 @@
 		A1D0C0DE5CA0000000000001 /* MinimapContentScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA0000000000002 /* MinimapContentScan.swift */; };
 		A1D0C0DE5CB0000000000009 /* MinimapEditorAnchor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB000000000000A /* MinimapEditorAnchor.swift */; };
 		A1D0C0DE5CB0000000000007 /* EditorMinimapPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000008 /* EditorMinimapPalette.swift */; };
+		A1D0C0DE5CB00000000A0003 /* SourceViewController+MappedScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0004 /* SourceViewController+MappedScroll.swift */; };
+		A1D0C0DE5CB00000000A0001 /* MappedMinimapContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0002 /* MappedMinimapContent.swift */; };
+		A1D0C0DE5CB00000000A0007 /* EditorMinimapView+StructuralMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0008 /* EditorMinimapView+StructuralMark.swift */; };
 		A1D0C0DE5CB0000000000003 /* MinimapCellRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000004 /* MinimapCellRenderer.swift */; };
 		A1D0C0DE5CB0000000000001 /* MinimapGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */; };
 		21A00E4998814D3A93F3706E /* SplitDividerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16C9322B8CCA4B969504DB70 /* SplitDividerView.swift */; };
@@ -336,6 +339,7 @@
 		B7C8D9E0F1A2B3C4D5E6F70B /* ListKeystrokeFreezeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */; };
 		B7C8D9E0F1A2B3C4D5E6F70D /* LargeTierUndoFlushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */; };
 		A1D0C0DE5CA0000000000003 /* MinimapContentScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */; };
+		A1D0C0DE5CB00000000A0005 /* MappedFileMinimapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0006 /* MappedFileMinimapTests.swift */; };
 		A1D0C0DE5CC0000000000001 /* PerfBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CC0000000000002 /* PerfBudget.swift */; };
 		A1D0C0DE5CB0000000000005 /* MinimapGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */; };
 		C647982FCEC9427EA231C230 /* SplitScrollFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D252701095D4F52AE026B1F /* SplitScrollFollower.swift */; };
@@ -756,6 +760,9 @@
 		A1D0C0DE5CA0000000000002 /* MinimapContentScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapContentScan.swift; path = Editorio/Views/Components/MinimapContentScan.swift; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CB000000000000A /* MinimapEditorAnchor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapEditorAnchor.swift; path = Editorio/Views/Components/MinimapEditorAnchor.swift; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CB0000000000008 /* EditorMinimapPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EditorMinimapPalette.swift; path = Editorio/Views/Components/EditorMinimapPalette.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CB00000000A0004 /* SourceViewController+MappedScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SourceViewController+MappedScroll.swift"; path = "Editorio/Views/SourceViewController+MappedScroll.swift"; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CB00000000A0002 /* MappedMinimapContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MappedMinimapContent.swift; path = Editorio/Views/Components/MappedMinimapContent.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CB00000000A0008 /* EditorMinimapView+StructuralMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "EditorMinimapView+StructuralMark.swift"; path = "Editorio/Views/Components/EditorMinimapView+StructuralMark.swift"; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CB0000000000004 /* MinimapCellRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapCellRenderer.swift; path = Editorio/Views/Components/MinimapCellRenderer.swift; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapGeometry.swift; path = Editorio/Views/Components/MinimapGeometry.swift; sourceTree = SOURCE_ROOT; };
 		16C9322B8CCA4B969504DB70 /* SplitDividerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SplitDividerView.swift; path = Editorio/Views/Components/SplitDividerView.swift; sourceTree = SOURCE_ROOT; };
@@ -771,6 +778,7 @@
 		5C0E1A2B3C4D5E6F70810002 /* StableHeightModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StableHeightModel.swift; path = Editorio/Views/Components/StableHeightModel.swift; sourceTree = SOURCE_ROOT; };
 		B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeTierUndoFlushTests.swift; sourceTree = "<group>"; };
 		A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapContentScanTests.swift; sourceTree = "<group>"; };
+		A1D0C0DE5CB00000000A0006 /* MappedFileMinimapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MappedFileMinimapTests.swift; path = EditorioTests/Views/MappedFileMinimapTests.swift; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CC0000000000002 /* PerfBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfBudget.swift; sourceTree = "<group>"; };
 		A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapGeometryTests.swift; sourceTree = "<group>"; };
 		B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListKeystrokeFreezeTests.swift; sourceTree = "<group>"; };
@@ -1159,6 +1167,9 @@
 				A1D0C0DE5CA0000000000002 /* MinimapContentScan.swift */,
 				A1D0C0DE5CB000000000000A /* MinimapEditorAnchor.swift */,
 				A1D0C0DE5CB0000000000008 /* EditorMinimapPalette.swift */,
+				A1D0C0DE5CB00000000A0004 /* SourceViewController+MappedScroll.swift */,
+				A1D0C0DE5CB00000000A0002 /* MappedMinimapContent.swift */,
+				A1D0C0DE5CB00000000A0008 /* EditorMinimapView+StructuralMark.swift */,
 				A1D0C0DE5CB0000000000004 /* MinimapCellRenderer.swift */,
 				A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */,
 				16C9322B8CCA4B969504DB70 /* SplitDividerView.swift */,
@@ -1464,6 +1475,7 @@
 				B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */,
 				B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */,
 				A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */,
+				A1D0C0DE5CB00000000A0006 /* MappedFileMinimapTests.swift */,
 				A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */,
 				00T200000000000000HMPV,
 				00T2000000000000000MM01,
@@ -1859,6 +1871,9 @@
 				A1D0C0DE5CA0000000000001 /* MinimapContentScan.swift in Sources */,
 				A1D0C0DE5CB0000000000009 /* MinimapEditorAnchor.swift in Sources */,
 				A1D0C0DE5CB0000000000007 /* EditorMinimapPalette.swift in Sources */,
+				A1D0C0DE5CB00000000A0003 /* SourceViewController+MappedScroll.swift in Sources */,
+				A1D0C0DE5CB00000000A0001 /* MappedMinimapContent.swift in Sources */,
+				A1D0C0DE5CB00000000A0007 /* EditorMinimapView+StructuralMark.swift in Sources */,
 				A1D0C0DE5CB0000000000003 /* MinimapCellRenderer.swift in Sources */,
 				A1D0C0DE5CB0000000000001 /* MinimapGeometry.swift in Sources */,
 				21A00E4998814D3A93F3706E /* SplitDividerView.swift in Sources */,
@@ -2052,6 +2067,7 @@
 				B7C8D9E0F1A2B3C4D5E6F70B /* ListKeystrokeFreezeTests.swift in Sources */,
 				B7C8D9E0F1A2B3C4D5E6F70D /* LargeTierUndoFlushTests.swift in Sources */,
 				A1D0C0DE5CA0000000000003 /* MinimapContentScanTests.swift in Sources */,
+				A1D0C0DE5CB00000000A0005 /* MappedFileMinimapTests.swift in Sources */,
 				A1D0C0DE5CC0000000000001 /* PerfBudget.swift in Sources */,
 				A1D0C0DE5CB0000000000005 /* MinimapGeometryTests.swift in Sources */,
 				00T100000000000000HMPV,

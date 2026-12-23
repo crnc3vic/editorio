@@ -224,7 +224,10 @@ extension SourceViewController {
             guard let self = self, let editor = editor else { return false }
             return self.moveToFileEdge(end: end, in: editor)
         }
-        editor.prepareLineIndex { [weak self] in self?.republishSelectionMetrics() }
+        editor.prepareLineIndex { [weak self] in
+            self?.republishSelectionMetrics()
+            self?.continueMappedScroll()
+        }
         // N5r (final sweep 2802cea, 3/6): the first scroll fractions after a
         // window replacement are measured against the OLD window's geometry (an
         // end-capped 25 K window read 0.08 where 0.04 was meant), and
@@ -388,7 +391,10 @@ extension SourceViewController {
     /// it is not resident, then resolves through the window's own index — built
     /// off-main after every load, so this waits for it and never scans.
     private func jumpInLargeFileEditor(_ editor: LargeFileEditorView, line: Int, column: Int?, length: Int = 0,
-                                       allowSlide: Bool = true, recheck: Bool = true) {
+                                       allowSlide: Bool = true, recheck: Bool = true, drags: UInt64? = nil) {
+        let drags = drags ?? mappedDrags
+        guard drags == mappedDrags else { return }  // the reader took the minimap after this jump
+        mappedScrollTarget = nil  // the newest jump wins
         guard let mmap = windowedMMapFile, let window = windowedLoadedRange else {
             editor.placeCaret(line: line - 1, column: column, using: activeDocument?.lineIndex ?? lineIndex)
             republishSelectionMetrics()
@@ -397,9 +403,9 @@ extension SourceViewController {
         let target = max(0, min(line - 1, mmap.lineCount - 1))
         let retry: () -> Void = { [weak self, weak editor] in
             guard let self = self, let editor = editor else { return }
-            self.jumpInLargeFileEditor(editor, line: line, column: column, length: length, allowSlide: false, recheck: recheck)
+            self.jumpInLargeFileEditor(editor, line: line, column: column, length: length, allowSlide: false, recheck: recheck, drags: drags)
         }
-        if allowSlide && !window.contains(target) {
+        if allowSlide && !isMappedLineLoaded(target) {
             slideWindowForFind(toLine: target, completion: retry)
         } else if editor.placeCaret(line: target - window.lowerBound, column: column) {
             let caret = editor.editorView.selectedRange().location
@@ -407,6 +413,11 @@ extension SourceViewController {
                 editor.editorView.setSelectedRange(NSRange(location: caret, length: length))
             }
             republishSelectionMetrics()
+            // The view goes there by the model of the new part. Until TextKit has laid it out, the
+            // view stood where the old part was, and a load for that place moved the caret's line.
+            mappedScrollTarget = target
+            mappedScrollColumn = caret - (editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) ?? caret)
+            continueMappedScroll()
             if recheck { recheckLanding(editor, line: line, column: column, length: length, target: target) }
         } else {
             editor.prepareLineIndex(then: retry)
@@ -421,7 +432,7 @@ extension SourceViewController {
     /// while the caret is still where we put it, jump again — once, no recheck.
     private func recheckLanding(_ editor: LargeFileEditorView, line: Int, column: Int?, length: Int, target: Int) {
         let placed = editor.editorView.selectedRange()
-        let document = windowedDocument
+        let (document, drags) = (windowedDocument, mappedDrags)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, weak editor] in
             // Same tab (the editor is shared by every mmap tab), caret untouched,
             // and the caret still on screen — a user who scrolled away is not yanked back.
@@ -429,7 +440,7 @@ extension SourceViewController {
                   self.windowedDocument === document,
                   let window = self.windowedLoadedRange, !window.contains(target),
                   editor.editorView.selectedRange() == placed, editor.caretIsOnScreen() else { return }
-            self.jumpInLargeFileEditor(editor, line: line, column: column, length: length, recheck: false)
+            self.jumpInLargeFileEditor(editor, line: line, column: column, length: length, recheck: false, drags: drags)
         }
     }
 }

@@ -1873,6 +1873,7 @@ class SourceViewController: NSViewController {
         // if the doc is gone; explicit nil-out makes the transition
         // easier to read in tests.)
         activeDocument = document
+        minimapContentDebounceTimer?.invalidate()  // it would show the previous tab's text
 
         guard let document = document, let layoutManager = textView.layoutManager else {
             return
@@ -2427,6 +2428,7 @@ class SourceViewController: NSViewController {
         windowedMMapFile = mmapFile
         windowedLoadedRange = loadedRange
         windowedDocument = document
+        (mappedScrollTarget, isWindowSliding, windowRequest) = (nil, false, windowRequest &+ 1)  // ends a jump or a load of the previous tab
 
         // Set the initial window content. Use a fresh document identity
         // so the content is always loaded (don't short-circuit).
@@ -2456,8 +2458,10 @@ class SourceViewController: NSViewController {
     private(set) var windowedMMapFile: MemoryMappedTextFile?
     private(set) var windowedLoadedRange: Range<Int>?
     private(set) var windowedDocument: MarkdownDocument?
-    private var isWindowSliding = false
-    var windowJustLoaded = false, windowLoadGeneration: UInt64 = 0  // N5r (see windowDidLoad)
+    private(set) var isWindowSliding = false
+    /// The file line on its way to the top of the view; a jump also gives the column to show.
+    var mappedScrollTarget: Int? { didSet { mappedScrollColumn = nil } }
+    var mappedScrollColumn: Int?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0  // N5r (see windowDidLoad)
 
     /// Slide the resident window so `line` becomes visible, for find
     /// navigation (UX-01). Unlike `checkWindowSlide` this is not scroll-driven:
@@ -2465,17 +2469,27 @@ class SourceViewController: NSViewController {
     /// the main thread once the new window is live, so the caller can re-derive
     /// in-window offsets against it.
     func slideWindowForFind(toLine line: Int, completion: @escaping () -> Void) {
+        mappedScrollTarget = nil  // the newest jump wins
+        loadWindow(around: line, completion: completion)
+    }
+
+    /// Loads the part of the file around `line`. The editor's text is replaced
+    /// as a whole, so its scroll offset means nothing afterwards: with `keeping`
+    /// (the reader's line, as well as the caller knows it) the text at the top
+    /// of the view stays there.
+    func loadWindow(around line: Int, keeping: Int? = nil, completion: @escaping () -> Void = {}) {
         guard let mmapFile = windowedMMapFile, let document = windowedDocument else { completion(); return }
         isWindowSliding = true
-        let windowSize = MemoryMappedTextFile.defaultWindowLines
+        windowRequest &+= 1
+        let request = windowRequest
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let (newText, newRange) = mmapFile.extractWindow(centerLine: line,
-                                                             windowSize: windowSize)
+            let (newText, newRange) = mmapFile.extractWindow(centerLine: line)
             DispatchQueue.main.async {
                 guard let self = self else { completion(); return }
+                guard self.windowRequest == request else { return }  // another tab, or a newer jump
+                if let keeping { self.mappedScrollTarget = MinimapEditorAnchor.viewport(of: self)?.topFileLine ?? keeping }
                 self.windowedLoadedRange = newRange
-                // Same synthetic-edit suppression as `slideWindow` — the
-                // EditorTextView content assignment must not reach the document
+                // The EditorTextView content assignment must not reach the document
                 // funnel or it corrupts `markdownContent` (Bug 1, 2026-05-21).
                 let wasSuppressing = self.isSuppressingEdits
                 self.isSuppressingEdits = true
@@ -2492,14 +2506,16 @@ class SourceViewController: NSViewController {
     /// and slides the window if needed.
     private func checkWindowSlide(scrollFraction: CGFloat) {
         guard let mmapFile = windowedMMapFile, let loadedRange = windowedLoadedRange, !isWindowSliding,
-              mmapFile.isLineIndexReady, !windowJustLoaded else { return }  // N5r: stale fraction after a load
+              mmapFile.isLineIndexReady, !windowJustLoaded, mappedScrollTarget == nil else { return }  // N5r: stale fraction after a load
 
         let totalLines = mmapFile.lineCount
         let windowSize = MemoryMappedTextFile.defaultWindowLines
         let overscan = MemoryMappedTextFile.overscanLines
 
-        // Estimate which line the user is viewing based on scroll fraction.
-        let viewingLine = loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
+        // The line at the top. The fraction is one of wrapped rows: with long lines on one side it is
+        // thousands of lines off, and the part loaded for it would not hold the reader's line.
+        let viewingLine = MinimapEditorAnchor.viewport(of: self)?.topFileLine
+            ?? loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
 
         // Check if we're near the bottom of the loaded window.
         let nearBottom = viewingLine > (loadedRange.upperBound - overscan)
@@ -2507,46 +2523,12 @@ class SourceViewController: NSViewController {
         let nearTop = viewingLine < (loadedRange.lowerBound + overscan) && loadedRange.lowerBound > 0
 
         if nearBottom && loadedRange.upperBound < totalLines {
-            slideWindow(centerLine: viewingLine + windowSize / 4)
+            loadWindow(around: viewingLine + windowSize / 4, keeping: viewingLine)
         } else if nearTop {
-            slideWindow(centerLine: max(windowSize / 2, viewingLine - windowSize / 4))
+            loadWindow(around: max(windowSize / 2, viewingLine - windowSize / 4), keeping: viewingLine)
         }
     }
 
-    /// Slides the content window to center around the given line.
-    private func slideWindow(centerLine: Int) {
-        guard let mmapFile = windowedMMapFile,
-              let document = windowedDocument else { return }
-
-        isWindowSliding = true
-        let windowSize = MemoryMappedTextFile.defaultWindowLines
-
-        // Extract new window on background queue to avoid blocking scrolling.
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let (newText, newRange) = mmapFile.extractWindow(
-                centerLine: centerLine,
-                windowSize: windowSize
-            )
-
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                self.windowedLoadedRange = newRange
-
-                // Update the EditorTextView content. Use nil document identity
-                // to force content replacement.
-                // **Bug 1 fix (2026-05-21):** Suppress synthetic edits
-                // when sliding the window — see comment in
-                // `displayMemoryMappedContent`.
-                let wasSuppressing = self.isSuppressingEdits
-                self.isSuppressingEdits = true
-                self.largeFileEditor?.currentDocumentID = nil
-                self.largeFileEditor.map { $0.setContent(newText, document: document); self.windowDidLoad(in: $0) }  // D-087
-                self.isSuppressingEdits = wasSuppressing
-                self.isWindowSliding = false
-            }
-        }
-    }
-    
     /// Deactivates the EditorTextView editor, showing the NSTextView again.
     /// Drop the memory-mapped window state. Also called when the SAME large-
     /// file editor is reused for an in-memory document: switching from a
@@ -2556,8 +2538,8 @@ class SourceViewController: NSViewController {
     private func clearWindowedState() {
         windowedMMapFile = nil
         windowedLoadedRange = nil
-        windowedDocument = nil
-        isWindowSliding = false
+        (windowedDocument, mappedScrollTarget) = (nil, nil)
+        (isWindowSliding, windowRequest) = (false, windowRequest &+ 1)
         largeFileEditor?.editorView.lineNumberRuler?.lineNumberBase = 0
     }
 
