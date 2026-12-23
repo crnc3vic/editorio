@@ -339,9 +339,7 @@ final class TabBarViewModel {
 
     /// Activate the tab with the given id. With a workspace attached,
     /// translate the id to a document index and call
-    /// `workspace.activate(at:)`. Without one, fall back to the
-    /// legacy registry-based "make this window the only visible one"
-    /// behaviour.
+    /// `workspace.activate(at:)`. Without one, bring its window to the front.
     func activate(id: String) {
         guard id != "placeholder" else { return }
         if let workspace = workspace {
@@ -350,7 +348,7 @@ final class TabBarViewModel {
             return
         }
         if let window = window(for: id) {
-            OpenDocumentRegistry.shared.makeOnlyVisible(window)
+            window.makeKeyAndOrderFront(nil)
         }
     }
 

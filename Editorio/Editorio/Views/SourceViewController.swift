@@ -2168,8 +2168,8 @@ class SourceViewController: NSViewController {
         if let ranges = selectedRanges {
             textView.selectedRanges = ranges
         } else {
-            // Scroll to top only on initial display
-            textView.scrollToBeginningOfDocument(nil)
+            // Only on initial display; the new text put the caret at its end
+            textView.selectedRange = NSRange(location: 0, length: 0); textView.scrollToBeginningOfDocument(nil)
         }
         
         // Hard-reset line numbering: SINGLE FUNNEL.

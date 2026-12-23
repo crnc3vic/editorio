@@ -83,6 +83,8 @@ enum FileEncodingDetector {
         if let content = decodeISO2022JP(data) { return (content, .iso2022JP) }
         if let result = decodeUTF8(data) { return result }
         if let result = MarkedUnicode.decode(data) { return result }
+        // Damaged UTF-32: ICU drops the bytes that it cannot read, and a save would lose them.
+        if data.starts(with: [0, 0, 0xFE, 0xFF]) { return nil }
 
         // A single-byte legacy guess (or none) for a file that is UTF-8 with
         // damaged bytes would garble every valid multi-byte character; such a

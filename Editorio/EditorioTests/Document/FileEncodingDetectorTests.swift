@@ -289,7 +289,9 @@ final class FileEncodingDetectorTests: XCTestCase {
     func test_utf32_opensByItsMark() {
         let text = "編 😀 ü\n"
         assertRoundTrip(Data([0xFF, 0xFE, 0, 0]) + text.data(using: .utf32LittleEndian)!, text, "UTF-32 LE")
-        assertRoundTrip(Data([0, 0, 0xFE, 0xFF]) + text.data(using: .utf32BigEndian)!, text, "UTF-32 BE")
+        let bigEndian = Data([0, 0, 0xFE, 0xFF]) + text.data(using: .utf32BigEndian)!
+        assertRoundTrip(bigEndian, text, "UTF-32 BE")
+        XCTAssertNil(FileEncodingDetector.decode(bigEndian.dropLast(2)), "a cut file is refused: a save would lose its last bytes")
         XCTAssertFalse(BinaryDetector.isBinary(Data([0, 0, 0xFE, 0xFF, 0, 0, 0, 0x41])))
     }
 

@@ -254,7 +254,7 @@ class MDDocumentController: NSDocumentController {
             NSLog("[OPEN] Document already open for %@, bringing to front", url.lastPathComponent)
             #endif
             if let window = existingDocument.windowControllers.first?.window {
-                OpenDocumentRegistry.shared.makeOnlyVisible(window)
+                window.makeKeyAndOrderFront(nil)
             } else {
                 existingDocument.showWindows()
             }

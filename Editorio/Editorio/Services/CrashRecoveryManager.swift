@@ -320,6 +320,7 @@ final class CrashRecoveryManager {
         guard let doc = try? MarkdownDocument(type: typeName) else { return nil }
         doc.suppressWindowCreation = true
         doc.applyReplaceAll(entry.content)
+        doc.updateChangeCount(.changeDone)  // the text is in no file yet
         NSDocumentController.shared.addDocument(doc)
 
         // If the original file still exists, add context to the display name.

@@ -32,6 +32,8 @@ extension WorkspaceController {
         let size = hostWindow?.frame.size
         close(at: index)
         transferWindowControllers(from: document)
+        // The undo steps work on the editor of this window, which now holds another document.
+        document.undoManager?.removeAllActions()
         document.suppressWindowCreation = false
         document.makeWindowControllers()
         guard let window = document.windowControllers.first?.window else { return }

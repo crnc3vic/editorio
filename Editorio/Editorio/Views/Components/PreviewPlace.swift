@@ -57,10 +57,18 @@ struct PreviewPlace {
     /// Where the text at `offset` of `old` is in `new`.
     nonisolated static func moved(_ offset: Int, from old: NSString, to new: NSString) -> Int {
         let shorter = min(old.length, new.length)
+        let block = 4096  // long equal parts at once, the rest by character
+        func isSameBlock(_ i: Int, _ j: Int) -> Bool {
+            (old.substring(with: NSRange(location: i, length: block)) as NSString)
+                .isEqual(to: new.substring(with: NSRange(location: j, length: block)))
+        }
         var start = 0
+        while start + block <= min(shorter, offset), isSameBlock(start, start) { start += block }
         while start < shorter, start <= offset, old.character(at: start) == new.character(at: start) { start += 1 }
         if offset < start { return offset }
         var end = 0
+        while end + block <= min(shorter - start, old.length - offset),
+              isSameBlock(old.length - end - block, new.length - end - block) { end += block }
         while end < shorter - start, old.length - end > offset,
               old.character(at: old.length - 1 - end) == new.character(at: new.length - 1 - end) { end += 1 }
         if end > 0, offset >= old.length - end { return offset + new.length - old.length }

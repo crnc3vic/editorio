@@ -135,10 +135,26 @@ final class LineEditingTests: WindowTestCase {
         XCTAssertEqual(text, "a b a b a")
     }
 
+    func test_replaceAll_inALargeFile_isOneStep() throws {
+        let line = "a line of the large file\n"
+        try openSource(String(repeating: line, count: 6_000))
+        XCTAssertTrue(editor is EditorTextView)
+        let before = text
+        let bar = container.showFindBar()
+        bar.setQuerySilently("line")
+        container.applyFindQuery("line", options: bar.options)
+        event { container.findBar(bar, didRequestReplaceAllWith: "row") }
+        XCTAssertEqual(text, before.replacingOccurrences(of: "line", with: "row"))
+        undo()
+        XCTAssertEqual(text, before)
+    }
+
     func test_caretOfAFileJustOpened_isAtTheStart() throws {
         try open("# One\n\n" + String(repeating: "text\n\n", count: 300))
         container.toggleSourceView()
         wait("the source") { self.container.isShowingSource && !self.container.isAnimatingViewSwitch }
         XCTAssertEqual(editor.selectedRange().location, 0)
+        container.sourceViewController!.displayContent(text + "more\n")
+        XCTAssertEqual(editor.selectedRange().location, 0, "a text shown for the first time")
     }
 }

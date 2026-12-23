@@ -42,6 +42,79 @@ final class WindowTabTests: WindowTestCase {
         XCTAssertEqual(names, ["b.md"], "the only tab stays")
     }
 
+    /// The other window stays, and an undo in the new one leaves its text alone.
+    func test_movedTab_leavesTheOtherWindowAlone() throws {
+        let tabs = try ["a.md", "b.md"].map { name -> MarkdownDocument in
+            try open(String(repeating: "a line of \(name)\n", count: 10_000), name: name, preview: false)
+            return document
+        }
+        controller.showWindow(nil)
+        controller.workspace.open(tabs[0])
+        pump(0.2)
+        XCTAssertTrue(editor is EditorTextView)
+        editor.insertText("typed ", replacementRange: NSRange(location: 0, length: 0))
+        pump(0.2)
+        let other = tabs[1].markdownContent
+        controller.workspace.moveToNewWindow(tabs[0], at: NSPoint(x: 300, y: 300))
+        let new = try XCTUnwrap(tabs[0].windowControllers.first as? DocumentWindowController)
+        defer { new.close() }
+        XCTAssertEqual(controller.window?.isVisible, true)
+        XCTAssertEqual(new.window?.isVisible, true)
+        tabs[0].undoManager?.undo()
+        pump(0.2)
+        XCTAssertEqual(editor.string, other)
+        XCTAssertEqual(tabs[1].markdownContent, other)
+        XCTAssertTrue(tabs[0].markdownContent.hasPrefix("typed "))
+    }
+
+    /// Answers the question about its changes at once.
+    private final class AnsweringDocument: MarkdownDocument {
+        var closes = true
+        var questions = 0
+        override func canClose(withDelegate delegate: Any, shouldClose selector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+            questions += 1
+            CloseQuestion.answer(closes, for: self, to: delegate, selector: selector, contextInfo: contextInfo)
+        }
+    }
+
+    private func openEdited(_ closes: [Bool]) -> [AnsweringDocument] {
+        closes.enumerated().map { number, closes in
+            let document = AnsweringDocument()
+            document.closes = closes
+            document.suppressWindowCreation = true
+            document.applyReplaceAll("text \(number)")
+            document.updateChangeCount(.changeDone)
+            NSDocumentController.shared.addDocument(document)
+            if controller.document == nil { document.addWindowController(controller) }
+            controller.workspace.open(document)
+            return document
+        }
+    }
+
+    func test_closingEditedTabs_cancelStopsTheRest() {
+        let tabs = openEdited([true, false, true])
+        var closed: Bool?
+        controller.workspace.close(tabs) { closed = $0 }
+        XCTAssertEqual(closed, false)
+        XCTAssertEqual(tabs.map(\.questions), [1, 1, 0])
+        XCTAssertEqual(controller.workspace.documents, [tabs[1], tabs[2]])
+        XCTAssertTrue(controller.workspace.activeDocument === tabs[1], "the question is about the tab in front")
+    }
+
+    func test_closingAWindow_asksForEachEditedTab() throws {
+        final class Delegate: NSObject {
+            var answer: Bool?
+            @objc func document(_ document: NSDocument, shouldClose: Bool, contextInfo: UnsafeMutableRawPointer?) { answer = shouldClose }
+        }
+        let tabs = openEdited([true, false])
+        let delegate = Delegate()
+        let owner = try XCTUnwrap(controller.document as? MarkdownDocument)
+        owner.shouldCloseWindowController(controller, delegate: delegate,
+                                          shouldClose: #selector(Delegate.document(_:shouldClose:contextInfo:)), contextInfo: nil)
+        XCTAssertEqual(delegate.answer, false, "Cancel keeps the window")
+        XCTAssertTrue(controller.workspace.documents.contains(tabs[1]))
+    }
+
     func test_newWindow_comesBackAtTheSavedPlace() {
         let saved = WindowStateManager.shared.restoreWindowFrame()
         defer { if let saved { WindowStateManager.shared.saveWindowFrame(saved) } }

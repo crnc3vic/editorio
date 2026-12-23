@@ -77,7 +77,8 @@ extension DocumentWindowController {
 
 /// Keeps the window's frame for the next launch, at each change: the system can
 /// end the app without a word (`NSSupportsSuddenTermination`), and ⌘Q closes no window.
-/// Puts the window back at the frame it had before fullscreen. Leaving
+///
+/// Also puts the window back at the frame it had before fullscreen. Leaving
 /// fullscreen, AppKit brought it back at its minimum size, 730×300, instead
 /// (RC sweeps 7f4ec80, 141dffe, caed9b6; D-FSRESTORE).
 final class FullScreenFrameKeeper: NSObject {

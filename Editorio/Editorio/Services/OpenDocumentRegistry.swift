@@ -51,74 +51,17 @@ final class OpenDocumentRegistry {
 
     /// Append `window` to the registry if not already present.
     /// Idempotent — repeated calls with the same window are no-ops.
-    /// Also makes the new window the **only**
-    /// visible document window. With `tabbingMode = .disallowed`, each
-    /// document opens in its own NSWindow at the AppKit level, but the
-    /// user wants a single-window UX where Cmd+T appears to "add a
-    /// tab" to the current window. We achieve that by showing only
-    /// the most recently registered window and hiding the rest. Each
-    /// window's custom `TabBarView` still lists every open document
-    /// (driven by this registry's notifications), so clicking any tab
-    /// brings the corresponding window forward and hides the others.
     func register(_ window: NSWindow) {
         guard !windows.contains(where: { $0 === window }) else { return }
         windows.append(window)
         notifyDidChange()
-        // Immediately make this newly-registered window the only
-        // visible one. Done synchronously so there's no flicker
-        // between the new window appearing and the old one hiding.
-        makeOnlyVisible(window)
     }
 
-    /// Remove `window` from the registry if present. When the unregistered window was the visible one, automatically
-    /// promote the next remaining document window so the user always
-    /// sees one window after closing a tab.
+    /// Remove `window` from the registry if present.
     func unregister(_ window: NSWindow) {
         let originalCount = windows.count
         windows.removeAll { $0 === window }
-        if windows.count != originalCount {
-            notifyDidChange()
-        }
-        // If a window remains, make sure exactly one is visible.
-        if let next = windows.last {
-            makeOnlyVisible(next)
-        }
-    }
-
-    /// Show the given window and hide every other registered document
-    /// window. Caller is responsible for the window already being in
-    /// the registry. Idempotent — re-applying when the visible window
-    /// is already correct just re-asserts key status. Public so
-    /// `TabBarViewModel.activate(id:)` can call it from tab clicks.
-    ///
-    /// **Flicker elimination:** wraps the visibility swap in
-    /// `NSAnimationContext.beginGrouping` with implicit animation
-    /// disabled, hides every other registered window FIRST, then
-    /// orders the target window to the front. AppKit's screen-update
-    /// coalescing (via `NSDisableScreenUpdates`) batches both
-    /// operations into a single frame so the user never sees an
-    /// intermediate state where two windows are visible side-by-side
-    /// or the new window paints before the old one disappears.
-    func makeOnlyVisible(_ window: NSWindow) {
-        // Defer all screen redraws until after the swap so the user
-        // never observes the half-completed state. The matching
-        // `NSEnableScreenUpdates()` happens at the end of this call.
-        NSDisableScreenUpdates()
-        defer { NSEnableScreenUpdates() }
-
-        NSAnimationContext.beginGrouping()
-        NSAnimationContext.current.duration = 0
-        NSAnimationContext.current.allowsImplicitAnimation = false
-        defer { NSAnimationContext.endGrouping() }
-
-        // Hide every OTHER visible window first so the screen-update
-        // coalesce sees a single combined transition rather than a
-        // two-step show-then-hide that flashes.
-        for w in windows where w !== window && w.isVisible {
-            w.orderOut(nil)
-        }
-        // Then bring the target window to the front and make it key.
-        window.makeKeyAndOrderFront(nil)
+        if windows.count != originalCount { notifyDidChange() }
     }
 
     /// Reorder a window from `fromIndex` to `toIndex`.
