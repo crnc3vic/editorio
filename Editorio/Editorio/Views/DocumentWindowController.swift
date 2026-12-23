@@ -654,7 +654,8 @@ class DocumentWindowController: NSWindowController, NSWindowDelegate {
         // canonical text differ for any reason (e.g. an in-flight
         // incremental edit hasn't been applied yet), flush them
         // through the canonical funnel before parsing.
-        if currentText != document.markdownContent {
+        // A mapped file shows only a part of its text in the editor: never take that for the document.
+        if !document.isMemoryMappedMode, currentText != document.markdownContent {
             document.applyReplaceAll(currentText)
         }
         // Force a parse + render so `renderedContent` reflects every keystroke

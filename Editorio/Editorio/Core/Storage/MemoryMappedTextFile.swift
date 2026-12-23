@@ -31,6 +31,10 @@ final class MemoryMappedTextFile {
     /// File size in bytes.
     let fileSize: Int
 
+    /// The file that is mapped, also after it was moved, replaced or deleted, and its state before it was mapped.
+    private let source: FileHandle?
+    private let mappedState: [Int]?
+
     /// Detected encoding. Currently only UTF-8 is supported for the
     /// mmap path; if encoding detection fails, falls back to latin1.
     let encoding: String.Encoding
@@ -88,6 +92,8 @@ final class MemoryMappedTextFile {
     /// Opens a file via memory-mapping. Returns nil if mapping fails.
     /// This is O(1) — no file content is read into RAM at this point.
     init?(url: URL) {
+        source = try? FileHandle(forReadingFrom: url)
+        mappedState = source.flatMap(Self.state)
         do {
             self.data = try Data(contentsOf: url, options: .alwaysMapped)
         } catch {
@@ -98,6 +104,21 @@ final class MemoryMappedTextFile {
 
         // Detect encoding from first few KB.
         self.encoding = Self.detectEncoding(data: data)
+    }
+
+    // MARK: - Saving
+
+    /// All bytes of the file. The mapping shows what another app writes into the same file, and has no more
+    /// text where it was cut off: then these are not the bytes of any version, and no save may write them.
+    func unchangedBytes() throws -> Data {
+        guard let mappedState, source.flatMap(Self.state) == mappedState else { throw DocumentSaveError.changedOnDisk }
+        return data
+    }
+
+    private static func state(of file: FileHandle) -> [Int]? {
+        var info = stat()
+        guard fstat(file.fileDescriptor, &info) == 0 else { return nil }
+        return [Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
     }
 
     // MARK: - Line Scanning
