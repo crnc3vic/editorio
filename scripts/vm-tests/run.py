@@ -32,6 +32,7 @@ def arguments():
     parser.add_argument("--out", default="build/vm-tests", help="where the results go (default: build/vm-tests)")
     parser.add_argument("--list", action="store_true", help="show the rows and stop")
     parser.add_argument("--keep", action="store_true", help="leave the VM running at the end, for --vm")
+    parser.add_argument("--no-pictures", action="store_true", help="skip what needs a picture of the screen, for an image without that right")
     parser.add_argument("--vm", metavar="NAME", help="use a VM that --keep left running; it is not deleted")
     return parser.parse_args()
 
@@ -116,10 +117,10 @@ def attempt(vm, row, folder, picture):
     except Exception:  # a fault of the row itself; the run goes on
         result, note = "ERROR", traceback.format_exc(limit=-3)
     try:
-        source = app.shot(vm.fresh(""))
-        shutil.move(source, picture)
         if crashes(vm):
             result, note = "FAIL", f"Editorio crashed ({', '.join(crashes(vm))}). {note}"
+        if vm.pictures:
+            shutil.move(app.shot(vm.fresh("")), picture)
     except (kit.Broken, kit.Fault, OSError) as problem:
         note += f" [no picture: {problem}]"
     return result, note, time.time() - begin
@@ -178,9 +179,11 @@ def main():
     results = []
     try:
         rights = vm.ask("status")
-        if not (rights["trusted"] and rights["screen"]):
+        vm.pictures = not options.no_pictures
+        if not (rights["trusted"] and (rights["screen"] or options.no_pictures)):
             raise kit.Broken("the VM's guest agent needs the Accessibility and Screen Recording rights: see README.md")
-        check_screen(vm, os.path.join(out, "message.jpg"))
+        if vm.pictures:
+            check_screen(vm, os.path.join(out, "message.jpg"))
         if options.app:
             install(vm, options.app, options.files)
         folder = vm.shell(f"echo {HOME}/work").strip()

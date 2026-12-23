@@ -167,7 +167,7 @@ def window_close(app):
 def tab_edited_mark(app):
     app.note("alpha\n")
     tab = app.pill("note.md").frame
-    area = [tab[0] - 24, tab[1], 22, tab[3]]
+    area = [tab[0], tab[1], 28, tab[3]]
     app.pixels(area, keep="clean")
     app.type("x")
     wait("the mark", lambda: app.pixels(area, compare="clean")["changed"] > 0.02, 5)

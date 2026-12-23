@@ -158,7 +158,7 @@ def full_screen(app):
 def distraction_free(app):
     app.note("# Title\n")
     app.key("cmd+shift+d")
-    wait("no status bar or tab bar", lambda: not app.has("AXButton", "zoom in") and not app.has("AXStaticText", re.compile("^Preview$")), 8)
+    wait("no status bar or tab bar", lambda: not app.has("AXButton", "zoom in") and not app.has("AXRadioButton", "Display mode, Preview"), 8)
     app.type("X")
     wait("the typed key", lambda: "X" in app.source().read(), 5)
     app.key("cmd+shift+d")

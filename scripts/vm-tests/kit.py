@@ -76,6 +76,7 @@ class VM:
 
     def __init__(self, name, share):
         self.name, self.share = name, share
+        self.pictures = True
         self.process = None
         self.lock = threading.Lock()
         self.count = int(time.time() * 1000)
@@ -131,6 +132,8 @@ class VM:
 
     def ask(self, op, limit=90, **request):
         """One request to the driver, and its answer."""
+        if not self.pictures and op in ("shot", "pixels", "column", "read"):
+            raise Skip("needs a picture of the screen")
         if not self.process:
             self.open()
         request["op"] = op
@@ -682,15 +685,14 @@ class App:
 
     def pill(self, name):
         """A tab, or the Source or Preview switch, by its words."""
-        return self.get("AXStaticText", re.compile("^" + re.escape(name) + "$"))
+        return self.get("AXRadioButton", re.compile(r"\b(?:Tab|Display mode), " + re.escape(name) + ", "))
 
     def tab_names(self):
         """The titles of the document tabs, from left to right."""
         window = self.window_of(self.look())
-        top = window.frame[1]
-        names = [node for node in self.nodes if node.role == "AXStaticText" and self.inside(node, window)
-                 and 24 < node.frame[1] - top < 56 and node.get("value") not in ("Source", "Preview")]
-        return [node["value"] for node in sorted(names, key=lambda node: node.frame[0])]
+        found = [(node.frame[0], re.search(r"\bTab, (.+?)(?:, dirty)?, (?:in)?active", node.text)) for node in self.nodes
+                 if node.role == "AXRadioButton" and self.inside(node, window)]
+        return [name[1] for _, name in sorted(found, key=lambda pair: pair[0]) if name]
 
 
 def shorten(data, against=None):
