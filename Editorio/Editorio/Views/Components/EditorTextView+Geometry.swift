@@ -80,7 +80,9 @@ extension EditorTextView {
 
     override func moveToBeginningOfDocument(_ sender: Any?) {
         if fileEdgeHandler?(false) == true { return }
+        stableGeometry?.forgetPlace()  // a wheel turn just before this must not bring its text back
         super.moveToBeginningOfDocument(sender)
+        stableGeometry?.forgetPlace()
         moveCaretIfReadOnly(to: 0)
     }
 
