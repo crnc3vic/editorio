@@ -94,6 +94,8 @@ def attempt(vm, row, folder, picture):
         result, note = "SKIP", str(skip)
     except kit.Fault as fault:
         result, note = "FAIL", str(fault)
+        if app.pid and not app.running:
+            note += " [Editorio does not run any more]"
     except kit.Broken as broken:
         result, note = "ERROR", str(broken)
     except Exception:  # a fault of the row itself; the run goes on
@@ -153,7 +155,11 @@ def main():
     share = os.path.join(tempfile.gettempdir(), name)
     os.makedirs(share, exist_ok=True)
     build_driver(os.path.join(share, "driver"))
-    vm = kit.VM(name, share) if options.vm else kit.VM.clone(options.image, name, share, os.path.join(out, "vm.log"))
+    try:
+        vm = kit.VM(name, share) if options.vm else kit.VM.clone(options.image, name, share, os.path.join(out, "vm.log"))
+    except BaseException:
+        shutil.rmtree(share, ignore_errors=True)
+        raise
     results = []
     try:
         rights = vm.ask("status")

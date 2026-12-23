@@ -3,7 +3,7 @@
 import re
 import time
 
-from kit import check, wait
+from kit import check, shorten, wait
 from . import each, row
 
 
@@ -18,6 +18,17 @@ def save_untouched(app):
     app.quit()
     after = [app.vm.shell(stamp.format(f"'{app.path(name)}'")) for name in names]
     check(before == after, f"they were {before}, they are {after}")
+
+
+@each({name.split(".")[0]: name for name in ("08-mixed-line-endings.md", "14-bom.md", "15-invalid-utf8.md", "16-utf16le.md")}, "save",
+      "⌘S without a change keeps every byte ({})")
+def save_unchanged(app, name):
+    before = app.bytes(name)
+    app.open_source(name)
+    app.key("cmd+s")
+    time.sleep(3)  # the row is about what does not happen
+    after = app.bytes(name)
+    check(after == before, f"the file changed: {shorten(after, before)}, it was {shorten(before, after)}")
 
 
 @row("save", "New lines in a CRLF file are CRLF too")

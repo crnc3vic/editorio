@@ -27,6 +27,8 @@ def add(folder):
         base = re.sub(r"[^A-Za-z0-9.]+", "-", re.sub(r"\.md$", "", path)).strip("-")[:48]
         name = next(name for name in (base, *(f"{base}-{number}" for number in range(2, 999))) if name not in names)
         names.add(name)
+        if os.path.islink(os.path.join(folder, path)):  # the system may open the file behind the link, under its own name
+            item["title"] = os.path.basename(os.path.realpath(os.path.join(folder, path)))
 
         text = item["opens"] != "refused"
         must = "opens, shows a finished preview within 30 s and all of its text in the source, and one typed letter and ⌘S change that letter only" \
@@ -37,7 +39,7 @@ def add(folder):
 
 def opened(app, item):
     """All three parts run, so that a fault of the preview does not hide one of the save."""
-    app.launch(item["path"])
+    app.launch(item["path"], title=item.get("title"))
     faults = []
     for part in (preview, source, save):
         try:

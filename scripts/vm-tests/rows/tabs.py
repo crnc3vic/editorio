@@ -158,7 +158,7 @@ def tab_many(app):
 def window_close(app):
     three(app)
     app.key("cmd+shift+w")
-    wait("no window", lambda: not app.windows(), 10)
+    wait("no window", lambda: not app.running or not app.windows(), 10)  # the app ends with its last window
     app.launch("a.md")
     front(app, "a")
 

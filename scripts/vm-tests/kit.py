@@ -180,6 +180,11 @@ class Node(dict):
         return " | ".join(str(part) for part in parts if part not in (None, ""))
 
     @property
+    def is_message(self):
+        """A message box, and not a document whose name holds the word."""
+        return "alert" in self.text.split(" | ")
+
+    @property
     def frame(self):
         if "pos" not in self or "size" not in self:
             return None
@@ -305,7 +310,7 @@ class App:
     def running(self):
         return self.find_pid() is not None
 
-    def launch(self, *files, wait_window=True, limit=40):
+    def launch(self, *files, wait_window=True, title=None, limit=40):
         """Starts the app, or hands it files, the way Finder does."""
         names = " ".join(shlex.quote(self.path(file)) for file in files)
         self.vm.shell(f"open -a \"$HOME/Applications/Editorio.app\" {names} </dev/null >/dev/null 2>&1")
@@ -314,7 +319,7 @@ class App:
             wait("a window", lambda: self.windows(), limit)
             self.front()
             for file in files[-1:]:
-                self.wait_tab(os.path.basename(file), limit)
+                self.wait_tab(title or os.path.basename(file), limit)
         return self
 
     def front(self):
@@ -370,7 +375,7 @@ class App:
             raise Fault("the app does not run")
         answer = self.vm.ask("tree", pid=self.pid, skip=["AXMenuBar", *skip], **more)
         self.nodes = [Node(node) for node in answer["nodes"]]
-        self.nodes_by_id = {node["id"]: node for node in self.nodes}
+        self.nodes_by_id.update({node["id"]: node for node in self.nodes})  # an area from an older look still finds its parents
         return self.nodes
 
     def inside(self, node, root):
@@ -535,7 +540,7 @@ class App:
         def probe():
             nodes = self.look()
             for node in nodes:
-                if node.role == "AXWindow" and "alert" in node.text and "Recovered" not in str(nodes):
+                if node.role == "AXWindow" and node.is_message and "Recovered" not in str(nodes):
                     words = " ".join(str(item["value"]) for item in nodes if item.role == "AXStaticText" and self.inside(item, node) and item.get("value"))
                     if stem in words:
                         raise Final(f"a message came instead of {name}: {words}")
@@ -621,7 +626,7 @@ class App:
         """The question or message that is open."""
         def probe():
             for node in self.look():
-                if node.role in ("AXSheet", "AXWindow") and (node.role == "AXSheet" or "alert" in node.text):
+                if node.role in ("AXSheet", "AXWindow") and (node.role == "AXSheet" or node.is_message):
                     words = " ".join(item.text for item in self.nodes if self.inside(item, node))
                     if text is None or text in words:
                         return node

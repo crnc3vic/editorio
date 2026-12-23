@@ -79,13 +79,19 @@ def split_live(app):
     wait("the typed words in the preview", lambda: "alpha strong end" in app.preview().read(), 10)
 
 
+def panes(app):
+    """Source and preview, once they stand side by side."""
+    settle(lambda: (app.source().frame, app.preview().frame))
+    return app.source(), app.preview()
+
+
 @each({"small": None, "2MB": BIG}, "views", "Side by side, both panes scroll together ({})")
 def split_scroll(app, name):
     if name is None:
         name = app.write("note.md", SECTIONS)
     app.open_preview(name)
     app.key("cmd+\\")
-    source, preview = app.source(), app.preview()
+    source, preview = panes(app)
 
     def numbers(area):
         return [int(found) for found in re.findall(r"(?:Part|Section) (\d+)", area.read(*area.visible))]
@@ -105,8 +111,7 @@ def split_scroll(app, name):
 def split_divider(app):
     app.note(SECTIONS)
     app.key("cmd+\\")
-    preview = app.preview()
-    source = app.source()
+    source, preview = panes(app)
     width = source.frame[2]
     x = preview.frame[0] - 3
     y = preview.center[1]

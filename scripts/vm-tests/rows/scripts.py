@@ -130,11 +130,14 @@ def dead_keys(app):
 
 
 def input_method(app, ident):
+    finder = int(app.vm.shell("pgrep -x Finder").split()[0])
+    app.vm.ask("apps", activate=finder)
     state = app.vm.ask("input", select=ident)
     if not state.get("ok") or state["current"] != ident:
         raise Skip(f"the VM has no input source {ident}")
     program = "JapaneseIM" if "Kotoeri" in ident else "SCIM"  # the first keys are lost while it starts
     wait("the input method runs", lambda: app.vm.shell(f"pgrep -f {program} || true").strip(), 20)
+    app.front()  # a program takes a new input source when it comes to the front
     time.sleep(0.5)
 
 
