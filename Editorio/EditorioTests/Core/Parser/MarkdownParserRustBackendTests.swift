@@ -71,6 +71,17 @@ final class MarkdownParserRustBackendTests: XCTestCase {
     // routing through the parity helper, so a regression on either side
     // surfaces here with a clear stack.
 
+    /// Both backends show the same marks for footnotes.
+    func test_footnotes_haveTheSameMarksInBothBackends() {
+        func text(_ node: MarkdownAST) -> String { (node.content.literal ?? "") + node.children.map(text).joined() }
+        for isRust in [true, false] {
+            MarkdownParser.setRustParserEnabledForTesting(isRust)
+            MarkdownParser.clearCache()
+            let ast = MarkdownParser.parse("A[^x], b[^y][^x], c[^none].\n\n[^x]: X\n\n[^y]: Y\n")
+            XCTAssertEqual(ast.map(text), "A¹, b²\u{2009}¹, c[^none].¹ X² Y", "Rust: \(isRust)")
+        }
+    }
+
     func test_rustBackend_paragraph_text() {
         let ast = MarkdownParser.parse("hello world")
         XCTAssertEqual(ast?.children.first?.type, .paragraph)

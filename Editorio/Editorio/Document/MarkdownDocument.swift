@@ -414,6 +414,10 @@ class MarkdownDocument: NSDocument {
     
     override var fileURL: URL? {
         didSet {
+            // NSDocument cannot save through a symbolic link: the document is the file behind it.
+            if let url = fileURL, (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                super.fileURL = url.resolvingSymlinksInPath()
+            }
             // Re-register as file presenter with the new URL so we
             // watch the correct path after Save As / move.
             //
@@ -1859,15 +1863,6 @@ extension MarkdownDocument {
             // unregister — see crash fix 2026-05-21.)
             self.fileURL = newURL
         }
-    }
-    
-    /// Called when the file is about to be deleted. We must call the
-    /// completion handler to allow the deletion to proceed.
-    override func accommodatePresentedItemDeletion(completionHandler: @escaping @Sendable ((any Error)?) -> Void) {
-        // Allow the deletion to proceed immediately.
-        completionHandler(nil)
-        
-        // The file may be replaced rather than deleted; `fileWatcher` waits and tells.
     }
     
     // MARK: - Registration Lifecycle

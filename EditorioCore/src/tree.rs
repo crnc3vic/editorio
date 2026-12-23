@@ -22,9 +22,11 @@
 // must round-trip as `0xFF` so the Swift side can tolerate them.
 
 mod depth;
+mod footnotes;
 
 use std::io::Write;
 
+use crate::line_ends::cr_as_lf;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag};
 
 // ---------------------------------------------------------------------------
@@ -127,7 +129,9 @@ fn options() -> Options {
 /// input (an empty input still produces a `document` with zero children) —
 /// this matches the cmark-gfm contract the Swift renderer assumes.
 pub fn build_tree(source: &str) -> Node {
-    let parser = Parser::new_ext(source, options());
+    let source = cr_as_lf(source);
+    let parser = Parser::new_ext(&source, options());
+    let mut notes = footnotes::Footnotes::default();
 
     let mut root = Node::new(KIND_DOCUMENT);
     let mut stack: Vec<Node> = Vec::with_capacity(16);
@@ -209,17 +213,14 @@ pub fn build_tree(source: &str) -> Node {
                     Tag::TableHead => Node::new(KIND_TABLE_HEADER),
                     Tag::TableRow => Node::new(KIND_TABLE_ROW),
                     Tag::TableCell => Node::new(KIND_TABLE_CELL),
-                    Tag::FootnoteDefinition(_)
-                    | Tag::DefinitionList
+                    Tag::FootnoteDefinition(name) => notes.definition(name),
+                    Tag::DefinitionList
                     | Tag::DefinitionListTitle
                     | Tag::DefinitionListDefinition
                     | Tag::MetadataBlock(_) => {
-                        // Footnote definitions and metadata blocks aren't
-                        // represented in the existing Swift AST — round-trip
-                        // them as `unknown` so the renderer can ignore them
-                        // gracefully (cmark-gfm with footnotes enabled
-                        // produces a similar drop-on-the-floor in the
-                        // existing path).
+                        // Not represented in the existing Swift AST —
+                        // round-trip them as `unknown` so the renderer can
+                        // ignore them gracefully.
                         Node::new(KIND_UNKNOWN)
                     }
                 };
@@ -237,6 +238,7 @@ pub fn build_tree(source: &str) -> Node {
                 }
                 if let Some(mut node) = stack.pop() {
                     let ancestors = stack.len();
+                    footnotes::finish(&mut node);
                     // cmark-gfm always emits code-block / html-block
                     // literals with a trailing newline. pulldown-cmark
                     // sometimes drops that final `\n` (notably for
@@ -336,9 +338,11 @@ pub fn build_tree(source: &str) -> Node {
                     push_leaf(&mut stack, leaf);
                 }
             }
-            Event::FootnoteReference(_) => {
-                // No equivalent in the existing AST; render-time renderer
-                // doesn't show footnote refs anyway. Drop silently.
+            Event::FootnoteReference(name) => {
+                if let Some(parent) = stack.last_mut() {
+                    let mark = notes.reference(&name, parent);
+                    parent.children.push(mark);
+                }
             }
             Event::SoftBreak => push_leaf(&mut stack, Node::new(KIND_SOFT_BREAK)),
             Event::HardBreak => push_leaf(&mut stack, Node::new(KIND_LINE_BREAK)),

@@ -87,6 +87,7 @@ pub fn query_source_viewport(doc: &Document, query: &ViewportQuery) -> SourceVie
     let total_bytes = doc.byte_len();
     let total_lines = doc.line_count();
     let (start, end) = query.effective_range(total_bytes);
+    let start = doc.char_start(start);
 
     let text = doc.text_in_byte_range(start, end).unwrap_or_default();
 
@@ -113,6 +114,7 @@ pub fn query_source_viewport_with_language(
     let total_bytes = doc.byte_len();
     let total_lines = doc.line_count();
     let (start, end) = query.effective_range(total_bytes);
+    let start = doc.char_start(start);
 
     let text = doc.text_in_byte_range(start, end).unwrap_or_default();
     let highlights = global_highlighter().highlight(&text, Some(language));
