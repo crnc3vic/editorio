@@ -17,6 +17,7 @@ extension StableScrollGeometry {
     /// A wheel or trackpad moved the clip. AppKit moves it too, to hold the text still while
     /// TextKit's estimates change: that is no step of the reader.
     func noteWheel() {
+        wheelTurns &+= 1
         wheelStep = (wheelStep ?? 0) + lastMove
         lastMove = 0
         gaveUpAtTop = false

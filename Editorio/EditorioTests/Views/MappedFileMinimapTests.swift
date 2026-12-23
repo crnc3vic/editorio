@@ -186,6 +186,20 @@ final class MappedFileMinimapTests: XCTestCase {
         XCTAssertEqual(topLine(source), line)
     }
 
+    func test_wheelAfterAMoveToTheStart_stays() throws {
+        let (_, source) = try openFile()
+        source.scrollMappedFile(toLine: 600_000)
+        XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 600_000 }, "precondition")
+        let editor = try XCTUnwrap(source.largeFileEditor)
+        editor.editorView.moveToBeginningOfDocument(nil)
+        XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 0 }, "precondition: the start")
+        let turn = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -150, wheel2: 0, wheel3: 0)
+        editor.editorScrollView.scrollWheel(with: try XCTUnwrap(turn.flatMap(NSEvent.init(cgEvent:))))
+        XCTAssertTrue(wait(1) { (topLine(source) ?? 0) > 3 }, "precondition: the wheel moves the text")
+        wait(1.5) { false }
+        XCTAssertGreaterThan(topLine(source) ?? 0, 3)
+    }
+
     func test_drag_toTheEnds() throws {
         let (minimap, source) = try openFile()
         minimap.press(at: 5)

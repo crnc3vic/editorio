@@ -68,6 +68,7 @@ final class StableScrollGeometry {
     /// further the wheel pointed; and how far a wheel moved the clip since (nil: not at all). See +Continuity.
     var readerPlace: (modelY: CGFloat, clipY: CGFloat, owed: CGFloat)?
     var wheelStep: CGFloat?
+    var wheelTurns: UInt64 = 0  // a delayed step of a jump sees that the reader went on
     /// The first line did not come to the clip at 0: no new try until the reader scrolls. See +Continuity.
     var gaveUpAtTop = false
     /// The model does not describe the text or its wrap: a new one is on its way.
