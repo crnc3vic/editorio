@@ -124,6 +124,7 @@ final class LargeFileEditorView: NSView, NSTextViewDelegate, EditorTextViewEditD
         editorView.font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         editorView.textColor = .textColor
         editorView.backgroundColor = .textBackgroundColor
+        editorView.setAccessibilityLabel("Source Editor")
         editorView.isEditable = true
         editorView.isSelectable = true
         editorView.allowsUndo = true

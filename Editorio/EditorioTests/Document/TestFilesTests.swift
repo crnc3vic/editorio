@@ -21,30 +21,10 @@ final class TestFilesTests: XCTestCase {
 
     /// Faults of the app that these files show, by check. A test fails when its fault is gone: take the line out then.
     private enum Fault {
-        private static let mark = "the save drops the byte-order mark of UTF-8"
-        private static let guess = "the detector takes one encoding for another"
-        private static let utf32 = "UTF-32 is not known"
-
-        static let open = ["encodings/utf-32-be-bom.md": utf32]
-        static let text = [
-            "encodings/koi8-r-russian.md": guess, "encodings/windows-1255-hebrew.md": guess,
-            "encodings/mac-roman-french.md": guess, "encodings/iso-2022-jp-japanese.md": guess,
-            "encodings/utf-32-le-bom.md": utf32,
-            "encodings/utf-8-two-boms.md": "a second byte-order mark is dropped from the text",
-            "limits/mapped-russian.md": "a character over the 8192nd byte makes a mapped UTF-8 file show as Latin-1",
-            "limits/mapped-utf-16.md": "a mapped UTF-16 file shows its byte-order mark as text"
-        ]
-        static let save = [
-            "14-bom.md": mark, "encodings/utf-8-bom-japanese.md": mark, "encodings/utf-8-bom-front-matter.md": mark,
-            "encodings/utf-8-two-boms.md": mark,
-            "encodings/utf-16-odd-length.md": "the save drops the odd last byte of UTF-16",
-            "encodings/utf-8-damaged-with-private-use.md": "the save turns U+F780 to U+F7FF of a damaged file into single bytes"
-        ]
-        static let preview = [
-            "encodings/koi8-r-russian.md": guess, "encodings/windows-1255-hebrew.md": guess,
-            "encodings/mac-roman-french.md": guess, "encodings/iso-2022-jp-japanese.md": guess,
-            "encodings/utf-32-le-bom.md": utf32
-        ]
+        static let open: [String: String] = [:]
+        static let text = ["limits/mapped-utf-16.md": "a mapped UTF-16 file shows its byte-order mark as text"]
+        static let save: [String: String] = [:]
+        static let preview: [String: String] = [:]
     }
 
     /// EDITORIO_TEST_FILES names a copy of the set, for a Mac on which the test app may not read the folder of the repository.

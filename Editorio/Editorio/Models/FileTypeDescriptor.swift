@@ -396,7 +396,7 @@ struct FileTypeDescriptor {
         return Array(extensionMap.keys).sorted()
     }
 
-    /// All supported languages with their associated extensions, suitable for UI display.
+    /// All supported languages with their associated extensions, the usual one first, suitable for UI display.
     static var supportedLanguages: [(name: String, extensions: [String])] {
         // Group extensions by language
         var grouped = [String: (name: String, extensions: [String])]()
@@ -419,8 +419,11 @@ struct FileTypeDescriptor {
             }
         }
 
-        return grouped.values
-            .map { (name: $0.name, extensions: $0.extensions.sorted()) }
+        return grouped
+            .map { language, entry in
+                let usual = primaryExtensionMap[language]
+                return (name: entry.name, extensions: entry.extensions.sorted { ($0 != usual ? 1 : 0, $0) < ($1 != usual ? 1 : 0, $1) })
+            }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 

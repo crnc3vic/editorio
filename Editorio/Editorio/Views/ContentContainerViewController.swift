@@ -230,7 +230,7 @@ class ContentContainerViewController: NSViewController {
     // MARK: - Lifecycle
     
     override func loadView() {
-        view = NSView()
+        view = FileDropView()
         view.wantsLayer = true
         
         setupViews()
@@ -344,6 +344,7 @@ class ContentContainerViewController: NSViewController {
         let sidebarHost = NSView()
         sidebarHost.translatesAutoresizingMaskIntoConstraints = false
         sidebarHost.wantsLayer = true
+        sidebarHost.isHidden = !isShowingSidebar
         view.addSubview(sidebarHost)
         sidebarHostView = sidebarHost
         
@@ -574,12 +575,16 @@ class ContentContainerViewController: NSViewController {
     /// Toggles sidebar visibility. Wired to ⌘B / ⌘\ via DocumentWindowController.
     func toggleSidebar() {
         isShowingSidebar.toggle()
+        sidebarHostView?.isHidden = false
         sidebarWidthConstraint?.constant = isShowingSidebar ? sidebarPreferredWidth : 0
         // Animate the change for a smoother UI.
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
             ctx.allowsImplicitAnimation = true
             view.layoutSubtreeIfNeeded()
+        } completionHandler: { [weak self] in
+            // A closed sidebar has no width, but VoiceOver would still read it.
+            if let self { self.sidebarHostView?.isHidden = !self.isShowingSidebar }
         }
         sidebarViewController?.sidebarDidBecomeVisible(isShowingSidebar)
         // Persist only the user's preferred WIDTH. Visibility is
@@ -1979,15 +1984,6 @@ class ContentContainerViewController: NSViewController {
         }
     }
     
-    /// Toggle convenience used by ⌘F.
-    @objc func toggleFindBar(_ sender: Any?) {
-        if findBar != nil {
-            hideFindBar()
-        } else {
-            showFindBar()
-        }
-    }
-
     /// Wired to ⌥⌘F via the menu — opens the find bar (if needed) and
     /// expands the replace row. Always shows the bar with replace
     /// visible regardless of prior state, so the user gets a

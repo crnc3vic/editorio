@@ -60,4 +60,20 @@ final class AppDelegatePrintRoutingTests: XCTestCase {
         XCTAssertTrue(operation.jobTitle?.hasPrefix("print-title-") ?? false)
         XCTAssertFalse(operation.jobTitle?.hasSuffix(".md") ?? true, "PDF panel would suggest name.md.pdf")
     }
+
+    /// AppKit adds an Open Recent of its own while the app launches.
+    func test_openRecent_isOnceInTheFileMenu() {
+        let bar = NSMenu(), file = NSMenu(title: "File")
+        bar.addItem(withTitle: "File", action: nil, keyEquivalent: "").submenu = file
+        for delegate in [nil, RecentFilesMenu.shared] {
+            let recent = NSMenu(title: "Open Recent")
+            recent.addItem(withTitle: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: "")
+            recent.delegate = delegate
+            file.addItem(withTitle: "Open Recent", action: nil, keyEquivalent: "").submenu = recent
+        }
+        RecentFilesMenu.shared.removeSystemMenu(from: bar)
+        XCTAssertEqual(file.items.count, 1)
+        XCTAssertTrue(file.items.first?.submenu?.delegate === RecentFilesMenu.shared)
+        XCTAssertEqual(findMenu(titled: "File")?.items.filter { $0.title == "Open Recent" }.count, 1, "in the running app")
+    }
 }

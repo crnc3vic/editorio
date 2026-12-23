@@ -26,7 +26,7 @@
 //  reported symptom: the editor looks empty and the minimap collapses
 //  into one dense band because the document is a single huge line.
 //
-//  The fix is ordering, not new probes: BOMs are authoritative and
+//  The fix is ordering, not new probes: byte-order marks are authoritative and
 //  checked first, then ICU's statistical detector (which knows
 //  GB18030/Big5/Shift-JIS/EUC-KR), and only then the legacy guesses.
 //  Bare UTF-16 is now LAST precisely because it accepts almost
@@ -42,14 +42,6 @@ import Foundation
 /// what the caller stores as `fileEncoding` so a later save
 /// round-trips the file in its original encoding.
 enum FileEncodingDetector {
-
-    /// Byte-order marks we honour, longest-first so the 3-byte UTF-8
-    /// BOM is never shadowed by a 2-byte prefix test.
-    private static let bomTable: [(bytes: [UInt8], encoding: String.Encoding)] = [
-        ([0xEF, 0xBB, 0xBF], .utf8),
-        ([0xFF, 0xFE], .utf16LittleEndian),
-        ([0xFE, 0xFF], .utf16BigEndian),
-    ]
 
     /// Encodings tried after ICU declines, in ascending order of
     /// promiscuity. Every entry here is a total (or near-total)
@@ -68,39 +60,43 @@ enum FileEncodingDetector {
     /// Decodes `data`, returning the text and the encoding used.
     ///
     /// Precedence:
-    ///  1. **UTF-8** — the overwhelmingly common case; kept first so
-    ///     the hot path stays a single strict decode with no probing.
-    ///  2. **BOM** — authoritative when present; never overridden by
-    ///     a statistical guess.
-    ///  3. **ICU statistical detection** — identifies GB18030 (a
-    ///     superset of GBK), Big5, Shift-JIS, EUC-JP/KR.
-    ///  4. **Legacy fallbacks** — isoLatin1 → macOSRoman → bare
+    ///  1. **ISO-2022-JP**: its bytes are all ASCII, so it would pass as UTF-8.
+    ///     Only its escape sequences tell it apart.
+    ///  2. **UTF-8**: the overwhelmingly common case.
+    ///  3. **UTF-32 and UTF-16 by their byte-order mark**: authoritative;
+    ///     never overridden by a statistical guess.
+    ///  4. **ICU statistical detection**: identifies GB18030 (a
+    ///     superset of GBK), Big5, Shift-JIS, EUC-JP/KR. A single-byte guess
+    ///     goes through `SingleByteGuess`, which knows encodings that ICU
+    ///     confuses.
+    ///  5. **Legacy fallbacks**: isoLatin1, macOSRoman, bare
     ///     UTF-16. UTF-16 is deliberately last: BOM-less UTF-16
     ///     accepts virtually any even-length input and would
     ///     otherwise re-introduce the GBK corruption this type exists
     ///     to prevent.
     ///
     /// - Returns: `nil` only when every strategy fails, which for
-    ///   single-byte fallbacks is practically unreachable — callers
+    ///   single-byte fallbacks is practically unreachable. Callers
     ///   still handle it so a corrupt read surfaces as an error
     ///   rather than silent empty content.
     static func decode(_ data: Data) -> (content: String, encoding: String.Encoding)? {
-        if let content = String(data: data, encoding: .utf8) {
-            // macOS 15 keeps a UTF-8 BOM as U+FEFF here (newer releases drop it).
-            let scalars = content.unicodeScalars
-            return (scalars.first == "\u{FEFF}" ? String(scalars.dropFirst()) : content, .utf8)
-        }
-
-        if let (content, encoding) = decodeUsingBOM(data) {
-            return (content, encoding)
-        }
+        if let content = decodeISO2022JP(data) { return (content, .iso2022JP) }
+        if let result = decodeUTF8(data) { return result }
+        if let result = MarkedUnicode.decode(data) { return result }
+        // Damaged UTF-32: ICU drops the bytes that it cannot read, and a save would lose them.
+        if data.starts(with: [0, 0, 0xFE, 0xFF]) { return nil }
 
         // A single-byte legacy guess (or none) for a file that is UTF-8 with
         // damaged bytes would garble every valid multi-byte character; such a
         // file decodes as UTF-8 that keeps each damaged byte (saved back as is).
         let icu = decodeUsingICU(data)
-        if icu.map({ isSingleByte($0.1) }) ?? true, BrokenUTF8.isLikely(data) {
+        let isSingleByteGuess = icu.map { isSingleByte($0.1) } ?? true
+        if isSingleByteGuess, BrokenUTF8.isLikely(data) {
             return (BrokenUTF8.decodeKeepingBytes(data), BrokenUTF8.encoding)
+        }
+        if isSingleByteGuess, let better = SingleByteGuess.better(than: icu?.1, for: data),
+           let content = String(data: data, encoding: better) {
+            return (content, better)
         }
         if let (content, encoding) = icu {
             return (content, encoding)
@@ -119,28 +115,32 @@ enum FileEncodingDetector {
     /// `.alwaysMapped` avoids a redundant copy of the file bytes.
     static func decodeFile(at url: URL) throws -> (content: String, encoding: String.Encoding) {
         let data = try Data(contentsOf: url, options: .alwaysMapped)
-        if let result = decode(data) { return result }
-
-        // Last resort: let Foundation try, and surface its error if it
-        // cannot manage either.
-        var usedEncoding: String.Encoding = .utf8
-        let content = try String(contentsOf: url, usedEncoding: &usedEncoding)
-        return (content, usedEncoding)
+        guard let result = decode(data) else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url, NSFilePathErrorKey: url.path])
+        }
+        return result
     }
 
     // MARK: - Strategies
 
-    /// Honours an explicit byte-order mark. The BOM is stripped from
-    /// the decoded text: Foundation leaves U+FEFF in place for the
-    /// explicit-endian UTF-16 encodings, and a stray BOM scalar at
-    /// offset 0 would otherwise be treated as document content.
-    private static func decodeUsingBOM(_ data: Data) -> (String, String.Encoding)? {
-        for entry in bomTable where data.starts(with: entry.bytes) {
-            guard let content = String(data: data, encoding: entry.encoding) else { continue }
-            return (content.hasPrefix("\u{FEFF}") ? String(content.dropFirst()) : content,
-                    entry.encoding)
-        }
-        return nil
+    /// Strict UTF-8. The mark is taken off here, and not by Foundation: some
+    /// releases of macOS drop a leading U+FEFF and others keep it. A second mark is text.
+    private static func decodeUTF8(_ data: Data) -> (String, String.Encoding)? {
+        let mark = MarkedUnicode.utf8Mark
+        guard data.starts(with: mark) else { return String(data: data, encoding: .utf8).map { ($0, .utf8) } }
+        var rest = data.dropFirst(mark.count)
+        var extraMarks = 0
+        while rest.starts(with: mark) { rest = rest.dropFirst(mark.count); extraMarks += 1 }
+        guard let content = String(data: rest, encoding: .utf8) else { return nil }
+        return (String(repeating: "\u{FEFF}", count: extraMarks) + content, MarkedUnicode.utf8WithMark)
+    }
+
+    /// Text that switches to Japanese by an escape sequence (ESC $ @ or ESC $ B), if a save gives the same bytes.
+    private static func decodeISO2022JP(_ data: Data) -> String? {
+        guard [0x40, 0x42].contains(where: { data.range(of: Data([0x1B, 0x24, $0])) != nil }),
+              let content = String(data: data, encoding: .iso2022JP),
+              content.data(using: .iso2022JP) == data else { return nil }
+        return content
     }
 
     /// ICU-backed statistical detection. This is the probe that
@@ -181,6 +181,7 @@ enum FileEncodingDetector {
         switch encoding {
         case .utf8: return "UTF-8"
         case BrokenUTF8.encoding: return "UTF-8 (invalid bytes)"
+        case let marked where MarkedUnicode.isMarked(marked): return MarkedUnicode.displayName(marked)
         case .utf16: return "UTF-16"
         case .utf16BigEndian: return "UTF-16 BE"
         case .utf16LittleEndian: return "UTF-16 LE"
@@ -195,14 +196,11 @@ enum FileEncodingDetector {
         CFStringGetMaximumSizeForEncoding(1, CFStringConvertNSStringEncodingToEncoding(encoding.rawValue)) == 1
     }
 
-    /// `content` in `encoding` for saving. UTF-16 LE/BE files were opened by
-    /// their byte-order mark (decoding drops it), so the mark is written back:
-    /// without it the file starts with NUL bytes and reads as binary.
+    /// `content` in `encoding` for saving. Whatever decoding took off (a byte-order
+    /// mark) or could not read (damaged bytes) is written back.
     static func encode(_ content: String, as encoding: String.Encoding) -> Data? {
         if encoding == BrokenUTF8.encoding { return BrokenUTF8.encodeKeepingBytes(content) }
-        guard var data = content.data(using: encoding) else { return nil }
-        if encoding == .utf16LittleEndian { data.insert(contentsOf: [0xFF, 0xFE], at: 0) }
-        if encoding == .utf16BigEndian { data.insert(contentsOf: [0xFE, 0xFF], at: 0) }
-        return data
+        if MarkedUnicode.isMarked(encoding) { return MarkedUnicode.encode(content, as: encoding) }
+        return content.data(using: encoding)
     }
 }

@@ -481,8 +481,10 @@ final class MemoryMappedTextFile {
             return .utf16BigEndian
         }
 
-        // Try to validate as UTF-8 by checking the first few KB.
-        if isValidUTF8(probe) {
+        // Try to validate as UTF-8 by checking the first few KB. The probe may end inside a
+        // character: up to three bytes of it are then left out.
+        let isCut = probe.count < data.count
+        if (0...(isCut ? 3 : 0)).contains(where: { isValidUTF8(probe.dropLast($0)) }) {
             return .utf8
         }
 

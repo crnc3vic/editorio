@@ -44,9 +44,13 @@ extension ContentContainerViewController {
             let near = min(max(0, guess(selection.location)), source.length)
             return (NSRange(location: source.lineRange(for: NSRange(location: near, length: 0)).location, length: 0), false)
         }
-        if selection.length > 0, let end = offset(NSMaxRange(selection)), end - start == selection.length,
-           source.substring(with: NSRange(location: start, length: end - start)) == rendered.substring(with: selection) {
-            return (NSRange(location: start, length: end - start), true)
+        if selection.length > 0, let end = offset(NSMaxRange(selection)), end > start {
+            // The marks of a bold or linked word are between the two places: `**bold**`.
+            let between = NSRange(location: start, length: end - start), words = rendered.substring(with: selection)
+            let found = source.range(of: words, options: .literal, range: between)
+            if found.location != NSNotFound, source.range(of: words, options: [.literal, .backwards], range: between) == found {
+                return (found, true)
+            }
         }
         return (NSRange(location: start, length: 0), true)
     }

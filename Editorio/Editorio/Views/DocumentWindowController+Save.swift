@@ -95,6 +95,7 @@ extension DocumentWindowController {
         savePanel.isExtensionHidden = false
         savePanel.canSelectHiddenExtension = true
         savePanel.nameFieldStringValue = doc.fileURL?.lastPathComponent ?? "Untitled.\(currentExt)"
+        if let folder = doc.fileURL?.deletingLastPathComponent() { savePanel.directoryURL = folder }
         
         // Attach file-type accessory view with dropdown
         let handler = SavePanelFileTypeHandler()

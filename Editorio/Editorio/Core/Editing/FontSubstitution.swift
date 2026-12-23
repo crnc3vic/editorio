@@ -29,8 +29,8 @@ import CoreText
 /// storage contents, and the base monospace font.
 ///
 /// Call order matters: run `applyEmoji` **before** `applyComplexScript`.
-/// The complex-script pass deliberately skips surrogate / variation-
-/// selector / ZWJ codepoints so it cannot clobber the Apple Color Emoji
+/// The complex-script pass deliberately skips emoji, variation-
+/// selector and ZWJ codepoints so it cannot clobber the Apple Color Emoji
 /// font the emoji pass just assigned.
 enum FontSubstitution {
 
@@ -53,7 +53,7 @@ enum FontSubstitution {
     /// `addAttribute(.font, …)` so the layout manager renders proper
     /// glyphs.
     ///
-    /// Emoji / surrogate / variation-selector / ZWJ codepoints are
+    /// Emoji, variation-selector and ZWJ codepoints are
     /// skipped — `applyEmoji` (run before this method) already assigned
     /// Apple Color Emoji to those ranges.
     static func applyComplexScript(in range: NSRange,
@@ -82,53 +82,39 @@ enum FontSubstitution {
         let pointSize = baseFont.pointSize
         var i = range.location
         while i < end {
-            let ch = nsString.character(at: i)
-            // ASCII fast-path: SF Mono always covers it.
-            if ch < 0x80 {
+            guard let scalar = uncovered(at: i, in: nsString, end: end, base: ctBase) else {
                 i += 1
                 continue
             }
-            // Skip codepoints already handled by `applyEmoji`
-            // (Apple Color Emoji glyph runs). Re-applying a fallback
-            // here would overwrite the emoji font and break color emoji
-            // rendering.
-            if isEmojiScaffoldCodepoint(ch) {
-                i += 1
-                continue
-            }
-            // Probe coverage in the base monospace font.
-            if hasGlyph(ch, in: ctBase) {
-                i += 1
-                continue
-            }
-            // Greedily extend a run of uncovered characters so we
-            // make one `addAttribute` call per script run instead of
-            // one per char. Stop at ASCII / emoji / a covered char.
+            // One `addAttribute` call for the whole run that one fallback font covers.
             let runStart = i
-            i += 1
-            while i < end {
-                let c = nsString.character(at: i)
-                if c < 0x80 { break }
-                if isEmojiScaffoldCodepoint(c) { break }
-                if hasGlyph(c, in: ctBase) { break }
-                i += 1
+            i += scalar.utf16.count
+            let probe = String(scalar) as CFString
+            let fallback = CTFontCreateForString(ctBase, probe, CFRange(location: 0, length: CFStringGetLength(probe)))
+            // The last-resort font claims every character, so its run ends with the block.
+            let isLastResort = CTFontCopyPostScriptName(fallback) as String == "LastResort"
+            while i < end, let next = uncovered(at: i, in: nsString, end: end, base: ctBase),
+                  isLastResort ? next.value >> 8 == scalar.value >> 8
+                    : next.properties.isVariationSelector || hasGlyph(next, in: fallback) {
+                i += next.utf16.count
             }
-            let runRange = NSRange(location: runStart, length: i - runStart)
-            // Resolve the fallback using the system cascade for the
-            // first character of the run. CoreText returns a font that
-            // covers as much of the probe string as possible — for
-            // single-script runs (typical) this is the right font for
-            // every char in the run.
-            let probeString = nsString.substring(with: NSRange(location: runStart, length: 1)) as CFString
-            let fallback = CTFontCreateForString(ctBase, probeString, CFRange(location: 0, length: 1))
             // Match the size of the base monospace font so line height
             // stays consistent between Latin and non-Latin runs.
             let sized = CTFontCreateCopyWithAttributes(fallback, pointSize, nil, nil)
-            storage.addAttribute(.font, value: sized as NSFont, range: runRange)
+            storage.addAttribute(.font, value: sized as NSFont, range: NSRange(location: runStart, length: i - runStart))
         }
     }
 
-    /// Scans `range` for emoji / non-BMP characters and sets the
+    /// The character at `index` when the base font cannot draw it and it is not
+    /// for the emoji pass; nil otherwise, also for half of a surrogate pair.
+    private static func uncovered(at index: Int, in text: NSString, end: Int, base: CTFont) -> Unicode.Scalar? {
+        let unit = text.character(at: index)
+        guard unit >= 0x80, emojiLength(at: index, in: text, end: end) == 0,
+              let scalar = scalar(at: index, in: text, end: end), !hasGlyph(scalar, in: base) else { return nil }
+        return scalar
+    }
+
+    /// Scans `range` for emoji and sets the
     /// `.font` attribute to Apple Color Emoji for those characters.
     /// This is the manual equivalent of the automatic substitution the
     /// disabled `fixAttributes` would otherwise perform — run it after
@@ -146,39 +132,20 @@ enum FontSubstitution {
         var i = range.location
 
         while i < end {
-            let ch = nsString.character(at: i)
-            // Note the asymmetry with the run-extension loop below and
-            // with `isEmojiScaffoldCodepoint`: substitution *starts*
-            // only on a high surrogate (0xD800...0xDBFF), not on a lone
-            // low surrogate, so a malformed trailing surrogate cannot
-            // seed an emoji run. Preserved from the original.
-            let needsSubstitution: Bool
-            if ch >= 0xD800 && ch <= 0xDBFF {
-                needsSubstitution = true
-            } else if ch >= 0xFE00 && ch <= 0xFE0F {
-                needsSubstitution = true
-            } else if ch == 0x200D {
-                needsSubstitution = true
-            } else if ch == 0x20E3 {
-                needsSubstitution = true
-            } else {
-                needsSubstitution = false
-            }
-
-            if needsSubstitution {
-                let runStart = i
-                while i < end {
-                    let c = nsString.character(at: i)
-                    if isEmojiScaffoldCodepoint(c) ||
-                       c == 0x2640 || c == 0x2642 ||
-                       c == 0x2695 || c == 0x2696 || c == 0x2708 {
-                        i += 1
-                    } else {
-                        break
-                    }
+            let runStart = i
+            while i < end {
+                let length = emojiLength(at: i, in: nsString, end: end)
+                let c = nsString.character(at: i)
+                if length > 0 {
+                    i += length
+                } else if i > runStart, c == 0x2640 || c == 0x2642 || c == 0x2695 || c == 0x2696 || c == 0x2708 {
+                    i += 1
+                } else {
+                    break
                 }
-                let subRange = NSRange(location: runStart, length: i - runStart)
-                storage.addAttribute(.font, value: emojiFont, range: subRange)
+            }
+            if i > runStart {
+                storage.addAttribute(.font, value: emojiFont, range: NSRange(location: runStart, length: i - runStart))
             } else {
                 i += 1
             }
@@ -187,22 +154,32 @@ enum FontSubstitution {
 
     // MARK: - Probes
 
-    /// Surrogates, variation selectors, ZWJ and the combining
-    /// enclosing keycap — the codepoints that scaffold emoji sequences.
-    /// Both passes must agree on this set: the emoji pass consumes them
-    /// into its runs, and the complex-script pass skips them so it never
-    /// overwrites the emoji font.
-    private static func isEmojiScaffoldCodepoint(_ ch: unichar) -> Bool {
-        return (ch >= 0xD800 && ch <= 0xDFFF) ||
-               (ch >= 0xFE00 && ch <= 0xFE0F) ||
-               ch == 0x200D ||
-               ch == 0x20E3
+    /// Length in UTF-16 units of the emoji part at `index`, or 0: an emoji
+    /// outside the BMP, a tag, a variation selector, ZWJ or the combining
+    /// enclosing keycap. Both passes must agree on this set: the emoji pass
+    /// consumes it into its runs, and the complex-script pass skips it so it
+    /// never overwrites the emoji font. Most characters outside the BMP (rare
+    /// Han, old scripts, mathematical letters) are not emoji, and the emoji
+    /// font has no glyph for them.
+    private static func emojiLength(at index: Int, in text: NSString, end: Int) -> Int {
+        let unit = text.character(at: index)
+        if (0xFE00...0xFE0F).contains(unit) || unit == 0x200D || unit == 0x20E3 { return 1 }
+        guard UTF16.isLeadSurrogate(unit), let scalar = scalar(at: index, in: text, end: end),
+              scalar.properties.isEmoji || (0xE0020...0xE007F).contains(scalar.value) else { return 0 }
+        return 2
     }
 
-    /// Whether `font` can render `ch` itself (glyph 0 means "no glyph").
-    private static func hasGlyph(_ ch: unichar, in font: CTFont) -> Bool {
-        var probe: [UniChar] = [ch]
-        var glyph: [CGGlyph] = [0]
-        return CTFontGetGlyphsForCharacters(font, &probe, &glyph, 1) && glyph[0] != 0
+    private static func scalar(at index: Int, in text: NSString, end: Int) -> Unicode.Scalar? {
+        let unit = text.character(at: index)
+        guard UTF16.isLeadSurrogate(unit) else { return Unicode.Scalar(unit) }
+        guard index + 1 < end, UTF16.isTrailSurrogate(text.character(at: index + 1)) else { return nil }
+        return UTF16.decode(UTF16.EncodedScalar([unit, text.character(at: index + 1)]))
+    }
+
+    /// Whether `font` can render `scalar` itself (glyph 0 means "no glyph").
+    private static func hasGlyph(_ scalar: Unicode.Scalar, in font: CTFont) -> Bool {
+        let units = Array(String(scalar).utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: units.count)
+        return CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count) && glyphs[0] != 0
     }
 }

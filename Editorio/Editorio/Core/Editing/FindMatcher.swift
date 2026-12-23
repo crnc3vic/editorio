@@ -64,7 +64,7 @@ enum FindMatcher {
                         wholeWord: Bool,
                         regex: Bool) -> [NSRange]? {
         if regex {
-            var regexOptions: NSRegularExpression.Options = []
+            var regexOptions: NSRegularExpression.Options = [.anchorsMatchLines]
             if !caseSensitive { regexOptions.insert(.caseInsensitive) }
             guard let re = try? NSRegularExpression(pattern: query, options: regexOptions) else {
                 return nil

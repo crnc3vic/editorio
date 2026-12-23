@@ -193,7 +193,7 @@ final class EditorioFindBar: NSView {
 
         replaceField = NSSearchField()
         replaceField.translatesAutoresizingMaskIntoConstraints = false
-        replaceField.placeholderString = "Replace"
+        replaceField.placeholderString = "Replace"; replaceField.setAccessibilityLabel("Replace with")
         replaceField.font = .systemFont(ofSize: 12)
         replaceField.isHidden = true
         replaceField.sendsWholeSearchString = false
@@ -263,7 +263,7 @@ final class EditorioFindBar: NSView {
 
     private func configureSearchField() {
         searchField.translatesAutoresizingMaskIntoConstraints = false
-        searchField.placeholderString = "Find"
+        searchField.placeholderString = "Find"; searchField.setAccessibilityLabel("Find")
         // **D-043: no `target`/`action` here on purpose.**
         // `searchField.action` AND `controlTextDidChange` both fired for every
         // keystroke, so the whole-file scan and the full highlight pass ran

@@ -571,7 +571,9 @@ class PlainTextPasteTextView: PaneWideTextView {
         // after the full insertion, handles undo registration, and
         // doesn't confuse AppKit's length tracking.
         if pasteAsLink(fixedStr) { return }
+        breakUndoCoalescing()  // each paste is its own undo step
         insertText(fixedStr, replacementRange: selectedRange())
+        breakUndoCoalescing()
     }
 
     /// **Removed:** `pasteAsPlainText(_:)` is no longer the live paste
@@ -623,6 +625,8 @@ class PlainTextPasteTextView: PaneWideTextView {
         // **UX-12 fix (2026-08-24):** no emoji→shortcode rewrite here either —
         // inserted text reaches the storage verbatim. See the
         // NSTextStorageDelegate extension for the evidence.
+        let isTyped = replacementRange.location == NSNotFound || replacementRange == selectedRange()
+        if isTyped, let typed = string as? String, typeInAll(typed) { return }
         guard smartPairingEnabled,
               let inserted = string as? String,
               inserted.count == 1 else {
@@ -654,40 +658,11 @@ class PlainTextPasteTextView: PaneWideTextView {
         }
     }
 
-    // MARK: - Markdown List Continuation (UX-13)
-
-    /// Continues markdown lists on Enter. Markdown documents only — gated on
-    /// `highlightLanguage` so `- foo` in a `.swift` comment stays untouched.
-    ///
-    /// Everything goes through `insertText(_:replacementRange:)` (and
-    /// `shouldChangeText` for the terminate branch) so the edit enters the
-    /// normal AppKit funnel: undo coalesces it, `textDidChange` fires, the
-    /// document is marked dirty. Writing to `textStorage` directly here would
-    /// produce an un-undoable newline.
-    override func insertNewline(_ sender: Any?) {
-        guard sourceController?.highlightLanguage == "markdown",
-              selectedRange().length == 0 else {
-            super.insertNewline(sender)
-            return
-        }
-        switch ListContinuationHandler.continuation(in: string, caret: selectedRange().location) {
-        case .none:
-            super.insertNewline(sender)
-        case .continue(let marker):
-            insertText("\n" + marker, replacementRange: selectedRange())
-        case .terminate(let removeRange):
-            // Replace "indent + orphan marker" with a bare newline in ONE
-            // edit, so a single ⌘Z restores the empty list item intact.
-            if shouldChangeText(in: removeRange, replacementString: "\n") {
-                textStorage?.replaceCharacters(in: removeRange, with: "\n")
-                didChangeText()
-            } else {
-                super.insertNewline(sender)
-            }
-        }
-    }
+    /// What was typed over several selections, in their places. `LineEditing.swift`
+    var typedInAll: [NSRange] = []
 
     override func deleteBackward(_ sender: Any?) {
+        if deleteInAll() { return }
         if smartPairingEnabled {
             let sel = selectedRange()
             if sel.length == 0,
@@ -1974,6 +1949,7 @@ class SourceViewController: NSViewController {
             FontSubstitution.applyEmoji(in: adoptFull, nsString: adoptNS, storage: document.textStorage, baseFont: adoptFont)
             FontSubstitution.applyComplexScript(in: adoptFull, nsString: adoptNS, storage: document.textStorage, baseFont: adoptFont)
             document.textStorage.endEditing()
+            textView.selectedRange = NSRange(location: 0, length: 0)  // the new text put the caret at its end
             // **Render fix (2026-05-22):** When the source pane is
             // hidden at adoption time (the common case for markdown
             // that defaults to preview), AppKit defers glyph
@@ -2172,8 +2148,8 @@ class SourceViewController: NSViewController {
         if let ranges = selectedRanges {
             textView.selectedRanges = ranges
         } else {
-            // Scroll to top only on initial display
-            textView.scrollToBeginningOfDocument(nil)
+            // Only on initial display; the new text put the caret at its end
+            textView.selectedRange = NSRange(location: 0, length: 0); textView.scrollToBeginningOfDocument(nil)
         }
         
         // Hard-reset line numbering: SINGLE FUNNEL.

@@ -103,12 +103,12 @@ final class ModePillSyncTests: XCTestCase {
     }
 
     /// D-078: `Ln` must name the caret line the moment Source comes on screen.
-    /// No caret is moved here on purpose: a programmatic selection change DOES
-    /// post the notification and would mask the bug. The natural post-open
-    /// state is the VM's smallest repro (M/MP, 4/4): the caret sits at the end
-    /// of the document and the label still reads the initial `Ln 1`.
+    /// The caret moves here without a notification (`stillSelecting`): with one
+    /// the label would follow at once and mask the bug.
     func test_commandU_intoSource_statusBarLineMatchesCaret() {
         let source = container.sourceViewController!
+        let end = NSRange(location: (source.textView.string as NSString).length, length: 0)
+        source.textView.setSelectedRange(end, affinity: .downstream, stillSelecting: true)
         let expected = "Ln \(source.caretLineColumn.line)"
         XCTAssertNotEqual(lineLabel(), expected, "precondition: label stale before the switch")
         container.toggleSourceView()

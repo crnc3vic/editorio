@@ -844,7 +844,7 @@ class MarkdownDocument: NSDocument {
     /// causing the next save to **truncate** the file on disk.
     /// The mapped file is the canonical source (`contentForDisk()`);
     /// no sync is needed because the editor cannot have produced edits.
-    private func syncContentFromSourceView() {
+    func syncContentFromSourceView() {
         // Mmap (read-only windowed) mode never produces edits — skip sync.
         if isMemoryMappedMode { return }
 
@@ -933,7 +933,7 @@ class MarkdownDocument: NSDocument {
     private(set) var isPreviewBeyondParseCeiling: Bool = false
     
     /// Parses the markdown content synchronously (for initial load).
-    private func parseContentSync() {
+    func parseContentSync() {
         // **Bug 3 fix (2026-05-21):** Source-only mode for oversized
         // Markdown skips synchronous parsing too.
         if markdownPreviewDisabledForSize { return }
@@ -1423,51 +1423,6 @@ class MarkdownDocument: NSDocument {
             }
             completionHandler(error)
         }
-    }
-    
-    // MARK: - Printing / PDF Export
-    
-    /// Provides a print operation for this document's rendered markdown content.
-    ///
-    /// This single override enables both:
-    /// - **Export as PDF** (`saveToPDF(_:)`) — NSDocument handles this automatically
-    /// - **Print** (`printDocument(_:)`) — NSDocument handles this automatically
-    ///
-    /// The method syncs content from the source editor, ensures the AST and rendered
-    /// content are up to date, then creates a `PrintableMarkdownView` that handles
-    /// paginated text layout for the print system.
-    override func printOperation(withSettings printSettings: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation {
-        // 1. Sync the latest text from the source editor
-        syncContentFromSourceView()
-        
-        // 2. Ensure we have a rendered attributed string
-        if ast == nil && !markdownContent.isEmpty && documentKind.isMarkdown {
-            parseContentSync()
-        }
-        
-        // Images were decoded off-main by `withInlineImagesReady` (AppDelegate+Print); fallback: plain text.
-        let content = renderedContent.map { InlineImages.apply(to: $0, baseURL: imageBaseURL, decode: false).content }
-            ?? NSAttributedString(string: markdownContent, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.black])
-        
-        // 3. Configure print info with the requested settings
-        let info = printInfo.copy() as! NSPrintInfo
-        info.dictionary().addEntries(from: printSettings)
-        
-        // Set reasonable defaults if not already configured
-        if info.topMargin == 0 && info.bottomMargin == 0 {
-            info.topMargin = 72     // 1 inch
-            info.bottomMargin = 72
-            info.leftMargin = 72
-            info.rightMargin = 72
-        }
-        
-        // 4. Create the printable view and print operation
-        let printView = PrintableMarkdownView(attributedString: content, printInfo: info)
-        let operation = NSPrintOperation(view: printView, printInfo: info)
-        // The print view has no window, so without this the PDF panel and the
-        // print queue name the job "Untitled" whatever tab is exported (#62).
-        operation.jobTitle = (displayName as NSString).deletingPathExtension  // "beta", not "beta.md.pdf"
-        return operation
     }
     
     // MARK: - File Presenter Properties

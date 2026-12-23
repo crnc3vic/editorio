@@ -14,6 +14,7 @@ extension EditorTextView {
     static func previewScrollView() -> NSScrollView {
         let scrollView = scrollableTextView()
         (scrollView.documentView as? EditorTextView)?.isRichText = true  // rendered fonts, colours, images
+        scrollView.documentView?.setAccessibilityLabel("Preview")
         return scrollView
     }
 

@@ -237,11 +237,7 @@ final class NSTextViewFindTarget: FindTarget {
 
     @discardableResult
     func replaceText(in range: NSRange, with replacement: String) -> Bool {
-        guard textView.isEditable else { return false }
-        guard textView.shouldChangeText(in: range, replacementString: replacement) else { return false }
-        textView.textStorage?.replaceCharacters(in: range, with: replacement)
-        textView.didChangeText()
-        return true
+        textView.replaceInOneStep(range, with: replacement)
     }
 }
 
@@ -366,14 +362,6 @@ final class EditorTextViewFindTarget: FindTarget {
 
     @discardableResult
     func replaceText(in range: NSRange, with replacement: String) -> Bool {
-        guard textView.isEditable else { return false }
-        // `insertText(_:replacementRange:)` routes through the editor's
-        // full text-edit pipeline (undo,
-        // dirty-state, mirror updates, syntax highlighter notifications).
-        // Selecting the range first guarantees the replacement is
-        // anchored exactly where the find match was.
-        textView.setSelectedRange(range)
-        textView.insertText(replacement, replacementRange: range)
-        return true
+        textView.replaceInOneStep(range, with: replacement)
     }
 }

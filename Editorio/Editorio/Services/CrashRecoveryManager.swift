@@ -247,12 +247,14 @@ final class CrashRecoveryManager {
         for doc in documents {
             // Only snapshot documents that have content worth saving.
             guard !doc.markdownContent.isEmpty else { continue }
+            // A guide has text and no file, but nobody wrote in it.
+            guard doc.fileURL != nil || doc.isDocumentEdited else { removeSnapshot(for: doc); continue }
             // Only snapshot a document whose text is not on disk: untitled with
             // content, or a saved one that differs from its file. Keyed on the
             // CONTENT, not the change counter (N6r: ⌘Z back to the saved text
             // left the counter dirty, so a disk-equal snapshot was rewritten and a
             // crash offered — and Restore reopened — the undone edit).
-            guard doc.fileURL == nil || doc.isDocumentEdited else {  // clean and saved
+            guard doc.isDocumentEdited else {  // clean and saved
                 // D-UK: "clean" after an undo past an autosave is NOT on disk.
                 guard AutosaveManager.shared.needsSave(doc) else { removeSnapshot(for: doc); continue }
                 if AutosaveManager.shared.isEnabled { AutosaveManager.shared.autosaveNow(doc) } else { writeSnapshot(for: doc) }
@@ -318,6 +320,7 @@ final class CrashRecoveryManager {
         guard let doc = try? MarkdownDocument(type: typeName) else { return nil }
         doc.suppressWindowCreation = true
         doc.applyReplaceAll(entry.content)
+        doc.updateChangeCount(.changeDone)  // the text is in no file yet
         NSDocumentController.shared.addDocument(doc)
 
         // If the original file still exists, add context to the display name.

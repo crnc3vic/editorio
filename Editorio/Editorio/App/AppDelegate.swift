@@ -107,7 +107,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func applicationDidFinishLaunching(_ notification: Notification) {
-        
+        RecentFilesMenu.shared.removeSystemMenu(from: NSApp.mainMenu)
+
         // Resolve stored security-scoped bookmarks so the sidebar can
         // access previously-granted directories without re-prompting.
         SecurityScopedBookmarkManager.shared.resolveAllBookmarks()

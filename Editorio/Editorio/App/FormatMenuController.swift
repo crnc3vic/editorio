@@ -109,6 +109,16 @@ extension ContentContainerViewController {
 final class RecentFilesMenu: NSObject, NSMenuDelegate {
     static let shared = RecentFilesMenu()
 
+    /// AppKit puts an Open Recent of its own after Open… while the app launches.
+    func removeSystemMenu(from bar: NSMenu?) {
+        for menu in bar?.items.compactMap(\.submenu) ?? [] {
+            for item in menu.items where item.submenu?.delegate !== self
+                && item.submenu?.items.contains(where: { $0.action == #selector(NSDocumentController.clearRecentDocuments(_:)) }) == true {
+                menu.removeItem(item)
+            }
+        }
+    }
+
     /// No file here has a shortcut. Without this, AppKit fills the menu at each ⌘ key, and macOS can take minutes
     /// for the address of a file that was deleted or is on a drive that does not answer.
     func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent, target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
