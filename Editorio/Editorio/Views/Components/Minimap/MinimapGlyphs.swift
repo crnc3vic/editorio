@@ -35,8 +35,8 @@ final class MinimapGlyphs {
 
     init(scale: CGFloat) { self.scale = scale }
 
-    /// A thin stroke must stay visible: the ink counts more than its share of the pixel.
-    private static let ink: CGFloat = 0.956
+    /// A thin stroke must stay visible: the ink counts more than its share of the block.
+    private static let ink: CGFloat = 1.02
     private static let gamma: CGFloat = 0.6
 
     /// `baseline`: from the row's top, in points. `rows`: height of the row in pixels. Nil for a blank.
@@ -50,62 +50,89 @@ final class MinimapGlyphs {
         return made
     }
 
+    /// Each pixel is the mean of a square block of the glyph at its real size. Blocks are whole
+    /// points: what is left over at the bottom of the row does not count.
     private func make(_ glyph: CGGlyph, _ font: CTFont, _ baseline: CGFloat, _ rows: Int) -> MinimapGlyph? {
         var glyphs = [glyph], box = CGRect.zero
         CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyphs, &box, 1)
         guard box.width > 0, box.height > 0, box.width < 400, box.height < 400 else { return nil }
-        let left = 3 - Int(box.minX.rounded(.down)), bottom = 3 - Int(box.minY.rounded(.down))
-        let width = left + Int(box.maxX.rounded(.up)) + 3, height = bottom + Int(box.maxY.rounded(.up)) + 3
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        else { return nil }
-        let isColored = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
-        if !isColored {
-            context.setFillColor(.black)
-            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        }
-        context.setShouldSmoothFonts(true)
-        context.setFillColor(.white)
-        var origin = CGPoint(x: left, y: bottom)
-        CTFontDrawGlyphs(font, &glyphs, &origin, 1, context)
-        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let block = max(1, Int((1 / scale + 0.001).rounded(.down)))
+        let top = max(0, Int((box.maxY - baseline).rounded(.up))) + 2  // of the row in the picture
+        let below = max(rows * block, Int((baseline - box.minY).rounded(.up)) + 2)
+        let left = 3 - Int(box.minX.rounded(.down))
+        let picture = Picture(glyph: glyph, font: font, origin: CGPoint(x: CGFloat(left), y: CGFloat(top) + baseline),
+                              width: left + Int(box.maxX.rounded(.up)) + 3, height: top + below)
+        guard let picture, let edges = picture.edges else { return nil }
 
-        // Ink per source pixel, rows from the top. An emoji gets the colour of the text: only its shape counts.
-        let channel = isColored ? 3 : 1
-        var first = width, last = -1
-        for y in 0..<height {
-            for x in 0..<width {
-                let at = (y * width + x) * 4
-                guard data[at] > 0 || data[at + 1] > 0 || data[at + 2] > 0 else { continue }  // smoothed edges count
-                (first, last) = (min(first, x), max(last, x))
+        // The soft edge alone does not start a new pixel.
+        let columns = max(1, (edges.count - 1 + block - 1) / block)
+        var alpha = [UInt16](repeating: 0, count: columns * rows)
+        for column in 0..<columns {
+            let from = edges.lowerBound + column * block
+            // One pixel takes the whole glyph; more than one share it by place.
+            let to = columns == 1 ? edges.upperBound : min(edges.upperBound, from + block)
+            for row in 0..<rows {
+                let mean = picture.ink(x: from..<to, y: (top + row * block)..<(top + (row + 1) * block))
+                alpha[row * columns + column] = UInt16((min(1, Self.ink * pow(mean, Self.gamma)) * 256).rounded())
             }
         }
-        guard last >= first else { return nil }
-        let inkWidth = CGFloat(last + 1 - first)
-        let columns = max(1, Int((inkWidth * scale - 0.1).rounded(.up)))
-        // One pixel takes the whole glyph; more than one share it by place.
-        let texel = columns == 1 ? inkWidth : 1 / scale
-        var covered = [CGFloat](repeating: 0, count: columns * rows)
-        let top = baseline - CGFloat(height - bottom)  // of the bitmap, from the row's top
-        for y in 0..<height {
-            let from = (top + CGFloat(y)) * scale, to = from + scale
-            for row in max(0, Int(from.rounded(.down)))..<max(0, min(rows, Int(to.rounded(.up)))) where row < rows {
-                let share = min(to, CGFloat(row + 1)) - max(from, CGFloat(row))
-                guard share > 0 else { continue }
-                for x in first...last {
-                    let ink = CGFloat(data[(y * width + x) * 4 + channel]) / 255
-                    guard ink > 0 else { continue }
-                    let start = CGFloat(x - first) / texel, end = CGFloat(x + 1 - first) / texel
-                    for column in Int(start)..<min(columns, Int(end.rounded(.up))) {
-                        covered[row * columns + column] += ink * share * (min(end, CGFloat(column + 1)) - max(start, CGFloat(column)))
-                    }
-                }
-            }
-        }
-        let alpha = covered.map { UInt16((Self.ink * pow(min(1, $0), Self.gamma) * 256).rounded()) }
         guard alpha.contains(where: { $0 > 0 }) else { return nil }
-        let offset = (max(0, CGFloat(first - left)) * scale).rounded(.down)
+        let offset = (CGFloat(max(0, edges.lowerBound - left)) * scale).rounded(.down)
         return MinimapGlyph(offset: Float(offset), columns: columns, rows: rows, alpha: alpha)
+    }
+}
+
+/// A glyph at one pixel per point.
+private struct Picture {
+    let width: Int
+    /// Ink of each pixel, 0...255, rows from the top.
+    private var values: [UInt8]
+    /// The columns the glyph touches, soft edges included.
+    private(set) var edges: Range<Int>?
+
+    /// `origin`: from the top left corner. Nil when there is no memory for it.
+    init?(glyph: CGGlyph, font: CTFont, origin: CGPoint, width: Int, height: Int) {
+        self.width = width
+        // An emoji gets the colour of the text: only its shape counts.
+        let isColored = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
+        let at = CGPoint(x: origin.x - (isColored ? 0 : 0.125), y: CGFloat(height) - origin.y)
+        func draw(ink: CGColor, paper: CGColor?) -> [UInt8]? {
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            let isDrawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+                guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                else { return false }
+                if let paper {
+                    context.setFillColor(paper)
+                    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                }
+                context.setShouldSmoothFonts(true)
+                context.setShouldSubpixelPositionFonts(true)
+                context.setShouldSubpixelQuantizeFonts(false)
+                context.setFillColor(ink)
+                var glyphs = [glyph], place = paper == .black ? CGPoint(x: origin.x, y: at.y.rounded()) : at
+                CTFontDrawGlyphs(font, &glyphs, &place, 1, context)
+                return true
+            }
+            return isDrawn ? pixels : nil
+        }
+        // Light text has wider soft edges than dark text: the first says how wide the glyph is, the second how much ink it has.
+        guard let wide = draw(ink: .white, paper: isColored ? nil : .black) else { return nil }
+        guard let dark = isColored ? wide : draw(ink: .black, paper: .white) else { return nil }
+        values = (0..<width * height).map { isColored ? dark[$0 * 4 + 3] : 255 - dark[$0 * 4 + 1] }
+        let touched = (0..<width).filter { x in
+            (0..<height).contains { y in (0..<3).contains { wide[(y * width + x) * 4 + $0] > 1 } }
+        }
+        if let first = touched.first, let last = touched.last { edges = first..<last + 1 }
+    }
+
+    /// Mean ink of a block, 0...1. What lies outside the picture is empty.
+    func ink(x: Range<Int>, y: Range<Int>) -> CGFloat {
+        var sum = 0
+        for row in y.clamped(to: 0..<values.count / width) {
+            for column in x { sum += Int(values[row * width + column]) }
+        }
+        return CGFloat(sum) / CGFloat(255 * x.count * y.count)
     }
 }

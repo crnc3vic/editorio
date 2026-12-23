@@ -35,8 +35,13 @@ changes its size while the text scrolls.
 
 - Order: the background, the selection and the search hits, the box, the text.
 - The background is that of the editor. There is no border.
-- Each letter is one or two pixels wide. A pixel shows the share of it that the real letter covers:
-  `0.956 × share ^ 0.6`. The font's own box fills the row, whatever the line spacing is.
+- The font's own box (ascent and descent, each rounded up) fills the row, whatever the line spacing is.
+- A pixel of a letter shows the mean ink of a square block of the real letter: `1.02 × ink ^ 0.6`. The letter is
+  drawn at one pixel per point, dark on light, with its baseline at the ascent. A block is `box ÷ rows` points,
+  rounded down: 8 for a box of 17 on an ordinary screen (2 rows), 4 on a Retina screen (4 rows).
+- A letter has as many columns as blocks fit its width, with the soft edge less one point: 1 or 2 on an ordinary
+  screen, up to 3 on a Retina screen. One column takes the mean of the whole width.
+- The ink does not depend on the theme.
 - A letter between two pixels gives its ink to both, by its place.
 - The colours are those of the text; an emoji gets the colour of its text too. Spaces, tabs, the caret, its line and the line numbers do not show.
 - The selection fills its rows in the selection colour. A row that is selected with its line end is filled to the edge.

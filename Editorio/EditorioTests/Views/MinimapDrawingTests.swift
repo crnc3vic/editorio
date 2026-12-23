@@ -11,30 +11,63 @@ import XCTest
 
 @MainActor
 final class MinimapDrawingTests: XCTestCase {
-    private let font = CTFontCreateWithName("Menlo-Regular" as CFString, 13, nil)
-    private let glyphs = MinimapGlyphs(scale: 2.0 / 17)
+    private let font = CTFontCreateWithName("Menlo-Regular" as CFString, 13.2878, nil)  // 8 pt a letter, a box of 17 pt
 
-    private func glyph(_ character: Character) -> MinimapGlyph? {
+    private func glyph(_ character: Character, _ glyphs: MinimapGlyphs, rows: Int) -> MinimapGlyph? {
         var units = Array(String(character).utf16), found: [CGGlyph] = [0]
         XCTAssertTrue(CTFontGetGlyphsForCharacters(font, &units, &found, 1))
-        return glyphs.glyph(found[0], font: font, baseline: 13, rows: 2)
+        return glyphs.glyph(found[0], font: font, baseline: CTFontGetAscent(font), rows: rows)
     }
 
-    /// How dark the upper and the lower half of a character are, from 0 to 1.
+    /// The pixels of a character, 0 to 1, row by row, on an ordinary screen.
     func test_ink_ofEachCharacter() throws {
-        let measured: [Character: (upper: Double, lower: Double)] = [
-            "M": (0.50, 0.39), "H": (0.40, 0.37), "o": (0.28, 0.39), "e": (0.30, 0.40), "g": (0.34, 0.53), "l": (0.32, 0.30),
-            "i": (0.27, 0.36), "_": (0, 0.29), ".": (0, 0.42), "'": (0.53, 0), "^": (0.36, 0), "-": (0.10, 0.23), "8": (0.42, 0.42),
-            "a": (0.30, 0.47), "T": (0.39, 0.26), "L": (0.28, 0.38)
-        ]
+        try check([
+            "M": [[0.61], [0.40]], "H": [[0.49], [0.38]],
+            "o": [[0.37], [0.44]], "e": [[0.40], [0.43]],
+            "g": [[0.42], [0.61]], "l": [[0.37], [0.32]],
+            "i": [[0.31], [0.40]], "W": [[0.48, 0.35], [0.48, 0.07]],
+            "_": [[0, 0], [0.31, 0.18]], ".": [[0], [0.43]],
+            "'": [[0.50], [0]], "^": [[0.41], [0]],
+            "-": [[0.19], [0.22]], "8": [[0.52], [0.45]],
+            "a": [[0.35], [0.49]], "T": [[0.45], [0.28]],
+            "L": [[0.34], [0.43]], "|": [[0.51], [0.59]]
+        ], rows: 2, accuracy: 0.05)
+    }
+
+    /// The same on a Retina screen: a row has four pixels there, and a letter up to three columns.
+    func test_ink_ofEachCharacter_onRetina() throws {
+        try check([
+            "M": [[0.35, 0.37], [0.82, 0.75], [0.59, 0.56], [0.10, 0.10]],
+            "H": [[0.26, 0.29], [0.65, 0.67], [0.53, 0.56], [0.10, 0.11]],
+            "o": [[0, 0], [0.55, 0.55], [0.62, 0.63], [0.14, 0.13]],
+            "e": [[0, 0], [0.59, 0.58], [0.66, 0.53], [0.14, 0.16]],
+            "g": [[0, 0], [0.55, 0.73], [0.60, 0.85], [0.42, 0.58]],
+            "l": [[0.44, 0], [0.53, 0], [0.50, 0.38], [0.07, 0.16]],
+            "i": [[0.25, 0.07], [0.52, 0.13], [0.60, 0.42], [0.19, 0.18]],
+            "W": [[0.27, 0.21, 0.28], [0.59, 0.71, 0.41], [0.66, 0.73, 0.10], [0.11, 0.13, 0]],
+            "_": [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0.43, 0.49, 0.27]],
+            ".": [[0], [0], [0.60], [0.16]],
+            "'": [[0.42], [0.57], [0], [0]],
+            "^": [[0.28, 0.24], [0.52, 0.53], [0, 0], [0, 0]],
+            "-": [[0, 0], [0.28, 0.29], [0.33, 0.34], [0, 0]],
+            "8": [[0.35, 0.33], [0.66, 0.66], [0.64, 0.65], [0.14, 0.13]],
+            "a": [[0, 0], [0.47, 0.58], [0.65, 0.74], [0.16, 0.16]],
+            "T": [[0.46, 0.46], [0.47, 0.39], [0.44, 0.36], [0.09, 0.07]],
+            "L": [[0.28, 0], [0.57, 0], [0.69, 0.40], [0.19, 0.17]],
+            "|": [[0.36], [0.63], [0.63], [0.54]]
+        ], rows: 4, accuracy: 0.13)
+    }
+
+    private func check(_ measured: [Character: [[Double]]], rows: Int, accuracy: Double) throws {
+        let glyphs = MinimapGlyphs(scale: CGFloat(rows) / 17)
         for (character, wanted) in measured {
-            let glyph = try XCTUnwrap(glyph(character), "\(character)")
-            let rows = (0..<2).map { row in Double(glyph.alpha[(row * glyph.columns)..<((row + 1) * glyph.columns)].reduce(0) { $0 + Int($1) }) / 256 }
-            XCTAssertEqual(rows[0], wanted.upper, accuracy: 0.07, "\(character), upper half")
-            XCTAssertEqual(rows[1], wanted.lower, accuracy: 0.07, "\(character), lower half")
-            XCTAssertEqual(glyph.columns, 1, "\(character)")
+            let glyph = try XCTUnwrap(glyph(character, glyphs, rows: rows), "\(character)")
+            XCTAssertEqual(glyph.columns, wanted[0].count, "\(character)")
+            for (index, ink) in wanted.flatMap({ $0 }).enumerated() where index < glyph.alpha.count {
+                XCTAssertEqual(Double(glyph.alpha[index]) / 256, ink, accuracy: accuracy, "\(character), pixel \(index)")
+            }
         }
-        XCTAssertNil(glyph(" "), "a space has no ink")
+        XCTAssertNil(glyph(" ", glyphs, rows: rows), "a space has no ink")
     }
 
     /// A character stands where the text has it, also between two pixels: both share its ink.
