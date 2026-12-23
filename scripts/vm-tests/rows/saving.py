@@ -15,10 +15,9 @@ def save_untouched(app):
     for name in names:
         app.open_source(name)
         app.key("cmd+u")
-        app.key("cmd+s")
     app.quit()
     after = [app.vm.shell(stamp.format(f"'{app.path(name)}'")) for name in names]
-    check([item.split()[0] for item in before] == [item.split()[0] for item in after], "the bytes of a file changed")
+    check(before == after, f"they were {before}, they are {after}")
 
 
 @row("save", "New lines in a CRLF file are CRLF too")
@@ -114,7 +113,8 @@ def reload_preview(app):
     area = app.open_preview("note.md")
     app.wheel(area, 5, times=60)
     time.sleep(0.8)
-    before = area.read(*area.visible).split("\n")[2]
+    before = area.read(*area.visible).split("\n")
+    before = next(line for line in before[3:] if line.strip()) + "\n"
     app.write("note.md", "added at the end\n", append=True)
     wait("the new words", lambda: "added at the end" in app.preview().read(), 10)
     area = app.preview()
@@ -212,13 +212,13 @@ def crash_file(app):
     app.type("X")
     wait("a snapshot", lambda: "Xalpha" in app.vm.shell(
         "cat \"$HOME/Library/Containers/com.editorio.app/Data/Library/Application Support/Editorio/Recovery/\"*.json 2>/dev/null || true"), 20)
-    disk = app.disk("note.md")
+    check(app.disk("note.md") == "alpha\n", "autosave was quicker than the crash, so the row says nothing")
     app.kill()
     app.launch()
-    if disk == "alpha\n":
-        app.alert("unsaved document", limit=15)
-        app.press("Restore All")
-        wait("the text", lambda: any("Xalpha" in area.read() for area in app.texts()), 10)
+    app.alert("unsaved document", limit=15)
+    app.press("Restore All")
+    wait("the text", lambda: any("Xalpha" in area.read() for area in app.texts()), 10)
+    check(app.disk("note.md") == "alpha\n", f"the file on disk is {app.disk('note.md')!r}")
 
 
 @each({"file": "14-bom.md", "welcome": None}, "crash", "After a crash without an edit, the app does not offer to restore anything ({})")

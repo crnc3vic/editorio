@@ -317,9 +317,12 @@ func pixels(_ request: JSON) throws -> JSON {
     let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    var vivid = 0  // pixels of a real colour; black or grey text on any grey has none
     var sums = [0, 0, 0], counts: [UInt32: Int] = [:], colours = Set<UInt32>()
     for offset in stride(from: 0, to: bytes.count, by: 4) {
         for channel in 0..<3 { sums[channel] += Int(bytes[offset + channel]) }
+        let (red, green, blue) = (bytes[offset], bytes[offset + 1], bytes[offset + 2])
+        if max(red, green, blue) - min(red, green, blue) > 60 { vivid += 1 }
         let key = UInt32(bytes[offset] >> 3) << 16 | UInt32(bytes[offset + 1] >> 3) << 8 | UInt32(bytes[offset + 2] >> 3)
         counts[key, default: 0] += 1
         colours.insert(key)
@@ -338,7 +341,7 @@ func pixels(_ request: JSON) throws -> JSON {
         }
     }
     var answer: JSON = ["mean": sums.map { Double($0) / Double(total) }, "ink": 1 - Double(common.value) / Double(total),
-                        "colours": colours.count, "bands": zip(ink, size).map { Double($0) / Double(max(1, $1)) },
+                        "colours": colours.count, "vivid": Double(vivid) / Double(total), "bands": zip(ink, size).map { Double($0) / Double(max(1, $1)) },
                         "common": [Int(common.key >> 16) << 3, Int(common.key >> 8 & 255) << 3, Int(common.key & 255) << 3]]
     if let name = request["compare"] as? String {
         guard let old = keptPixels[name], old.count == bytes.count else { throw Failure("no kept picture '\(name)' of this size") }

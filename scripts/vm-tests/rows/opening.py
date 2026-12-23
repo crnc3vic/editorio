@@ -113,6 +113,7 @@ def open_two(app):
     app.write("b.md", "# Second\n")
     app.launch("a.md", "b.md")
     wait("two tabs", lambda: sorted(app.tab_names()) == ["a.md", "b.md"], 10)
+    wait("the last file in front", lambda: "Second" in app.preview().read(), 10)
 
 
 @row("open", "A file that is open already comes to the front and gets no second tab")
@@ -132,8 +133,7 @@ def open_code(app):
     app.launch("tool.py")
     area = app.source()
     check("def main()" in area.read(), "the text is not there")
-    colours = settle(lambda: app.pixels(area.frame)["colours"])
-    check(colours > 20, f"the code has no colours ({colours})")
+    wait("a colour on the keyword", lambda: app.pixels(area.bounds(area.find("import"), 6))["vivid"] > 0.02, 5)
     check(app.has(text="Python"), "the status bar does not name Python")
 
 

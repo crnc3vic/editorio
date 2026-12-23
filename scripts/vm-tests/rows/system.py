@@ -106,9 +106,17 @@ def plugin_contents(app):
 def plugin_goal(app):
     app.note("one two three\n")
     turn_on(app, "Writing Goal")
-    app.click(app.menu_item("Plugins", bar=True))
-    check(app.menu_item("Writing Goal"), "the plugin has no menu")
-    app.key("escape", "escape")
+    app.menu("Plugins", "Writing Goal", "Set Writing Goal…")
+    field = app.get("AXTextField", "500")
+    app.click(field)
+    app.key("cmd+a")
+    app.type("10")
+    app.key("return")
+    app.get("AXStaticText", "3 of 10 words", limit=8)
+    app.click(app.source())
+    app.key("cmd+down")
+    app.type("four")
+    app.get("AXStaticText", "4 of 10 words", limit=8)
 
 
 @row("voiceover", "Every button and field that shows has a name")

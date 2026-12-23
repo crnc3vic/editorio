@@ -85,7 +85,9 @@ def find_again(app):
     app.click(area)
     app.key("cmd+f")
     app.type("beta")
-    check(app.has("AXTextField", "EditorioFindBar.SearchField"), "the find bar is closed")
+    bar = app.has("AXTextField", "EditorioFindBar.SearchField")
+    check(bar, "the find bar is closed")
+    check(bar["value"] == "beta", f"the field holds {bar['value']!r}")
     app.text_is(TEXT)
 
 

@@ -73,6 +73,7 @@ def fresh_start(vm, app):
              "rm -f \"$HOME/Library/Logs/DiagnosticReports/\"Editorio*; true", limit=120)
     vm.ask("input", select="com.apple.keylayout.US")
     vm.ask("appearance", dark=False)
+    vm.ask("pasteboard", clear=True)
     app.pid = None
 
 
@@ -148,8 +149,8 @@ def main():
     out = os.path.abspath(options.out)
     pictures = os.path.join(out, "pictures")
     os.makedirs(pictures, exist_ok=True)
-    share = os.path.join(tempfile.gettempdir(), f"editorio-vm-tests-{options.vm or os.getpid()}")
     name = options.vm or f"editorio-vm-tests-{os.getpid()}"
+    share = os.path.join(tempfile.gettempdir(), name)
     os.makedirs(share, exist_ok=True)
     build_driver(os.path.join(share, "driver"))
     vm = kit.VM(name, share) if options.vm else kit.VM.clone(options.image, name, share, os.path.join(out, "vm.log"))

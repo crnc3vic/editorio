@@ -85,16 +85,24 @@ class VM:
     @staticmethod
     def clone(image, name, share, log):
         subprocess.run(["tart", "clone", image, name], check=True)
-        output = open(log, "w")
-        subprocess.Popen(["tart", "run", "--no-graphics", "--no-clipboard", f"--dir=vmtests:{share}", name],
-                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True)
         vm = VM(name, share)
+        try:
+            vm.start(log)
+        except BaseException:  # Ctrl-C too: the clone is ours, and it is large
+            vm.delete()
+            raise
+        return vm
+
+    def start(self, log):
+        output = open(log, "w")
+        subprocess.Popen(["tart", "run", "--no-graphics", "--no-clipboard", f"--dir=vmtests:{self.share}", self.name],
+                         stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True)
         end = time.time() + 180
         while time.time() < end:
-            ready = subprocess.run(["tart", "exec", name, "sh", "-c", f"test -d '{SHARE}' && pgrep -x Finder"],
+            ready = subprocess.run(["tart", "exec", self.name, "sh", "-c", f"test -d '{SHARE}' && pgrep -x Finder"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if ready.returncode == 0:
-                return vm
+                return
             time.sleep(2)
         raise Broken(f"the VM did not start: see {log}. macOS runs two macOS VMs at a time.")
 

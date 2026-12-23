@@ -80,10 +80,7 @@ def code_colours(app):
     app.write("note.md", "```python\ndef main():\n    return 'x'  # note\n```\n")
     area = app.open_preview("note.md")
     check("def main():\n    return 'x'  # note" in area.read().replace("\u2028", "\n"), f"the code is {area.read()[:80]!r}")
-    box = area.bounds(area.find("def"), 3)
-    word = app.pixels([box[0], box[1], box[2], box[3]])
-    other = area.bounds(area.find("main"), 4)
-    check(word["mean"] != app.pixels([other[0], other[1], other[2], other[3]])["mean"], "the keyword has no colour")
+    wait("a colour on the keyword", lambda: app.pixels(area.bounds(area.find("def"), 3))["vivid"] > 0.02, 5)
 
 
 @row("images", "Local images show after the permission question, and a missing one has a sign")

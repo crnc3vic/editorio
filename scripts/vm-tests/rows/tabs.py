@@ -142,10 +142,11 @@ def tab_many(app):
         app.write(name, f"# Page {name[:-3]}\n")
     app.launch(*names)
     wait("twenty tabs", lambda: len(app.tab_names()) == 20, 20)
-    front_name = app.window().get("title")
+    seen = [app.window().get("title")]
     for _ in range(20):
         app.key("cmd+shift+]")
-    wait("the first tab again after twenty steps", lambda: app.window().get("title") == front_name, 10)
+        seen.append(wait("the next tab", lambda: (lambda title: title if title != seen[-1] else None)(app.window().get("title")), 5))
+    check(set(seen) == set(names) and seen[0] == seen[-1], f"twenty steps went to {seen}")
     app.key("cmd+1")
     wait("the first tab", lambda: app.window().get("title") == names[0], 10)
     window = app.window().frame

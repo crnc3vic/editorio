@@ -20,7 +20,11 @@ def write_type(app):
 @row("writing", "An opening bracket gets its partner, and typing the partner steps over it")
 def write_brackets(app):
     app.note("")
-    app.type("f(a[1])")
+    app.type("f(")
+    app.text_is("f()")
+    app.type("a[")
+    app.text_is("f(a[])")
+    app.type("1])")
     app.text_is("f(a[1])")
 
 
@@ -238,6 +242,7 @@ def write_mapped(app):
     area = app.source()
     first = area.read(0, 300)
     app.click(area)
+    app.key("cmd+up")
     app.type("XYZ")
     check(app.has("AXStaticText", "Read-only"), "the status bar does not say that the file is read-only")
     check(area.read(0, 300) == first, "the text changed")

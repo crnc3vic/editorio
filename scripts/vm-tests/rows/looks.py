@@ -29,8 +29,11 @@ def contrast(app):
 
 @each({name.lower().replace(" ", "-"): name for name in THEMES}, "themes", "The theme {} changes the page, and the text stays readable")
 def theme(app, name):
+    dark = name.lower().endswith("dark") or name == "Nord"
+    app.vm.ask("appearance", dark=not dark)  # so that the page has to change
     app.write("note.md", "# Title\n\nsome text\n")
     app.open_preview("note.md")
+    wait("the page before", lambda: (sum(background(app)) < 300) != dark, 8)
     settings(app, "Appearance")
     follow = app.get("AXCheckBox", "Follow System Appearance")
     if follow.on:
@@ -51,7 +54,6 @@ def theme(app, name):
     app.click((node.center[0], node.center[1] - 20 if node.center[1] - 20 > top else node.center[1]))
     wait("the choice", lambda: app.has("AXStaticText", f"Showing: \"{name}\""), 5)
     app.key("cmd+w")
-    dark = name.lower().endswith("dark") or name == "Nord"
     wait("the page in the new colour", lambda: (sum(background(app)) < 300) == dark, 8)
     check(contrast(app) > 80, f"the title is hard to read (contrast {contrast(app)} of 255)")
 
@@ -156,7 +158,7 @@ def full_screen(app):
 def distraction_free(app):
     app.note("# Title\n")
     app.key("cmd+shift+d")
-    wait("no status bar or tab bar", lambda: not app.has("AXButton", "zoom in") or not app.has("AXStaticText", re.compile("^Preview$")), 8)
+    wait("no status bar or tab bar", lambda: not app.has("AXButton", "zoom in") and not app.has("AXStaticText", re.compile("^Preview$")), 8)
     app.type("X")
     wait("the typed key", lambda: "X" in app.source().read(), 5)
     app.key("cmd+shift+d")
