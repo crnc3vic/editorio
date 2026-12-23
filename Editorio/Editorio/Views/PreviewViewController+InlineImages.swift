@@ -16,8 +16,8 @@
 import Cocoa
 
 extension PreviewViewController {
-    /// Scroll and document-height changes both refresh the minimap viewport.
-    func observeMinimapViewport(clip: NSClipView, document: NSView) {
+    /// A scroll, and a change of the document's height, move the text away from under the pointer.
+    func hideHoverOnScroll(clip: NSClipView, document: NSView) {
         document.postsFrameChangedNotifications = true
         for (name, object) in [(NSView.boundsDidChangeNotification, clip), (NSView.frameDidChangeNotification, document)] {
             NotificationCenter.default.addObserver(self, selector: #selector(scrollViewDidScroll), name: name, object: object)

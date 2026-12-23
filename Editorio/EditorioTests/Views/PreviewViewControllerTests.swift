@@ -194,56 +194,6 @@ final class PreviewViewControllerTests: XCTestCase {
         XCTAssertTrue(true, "Large content should be handled")
     }
     
-    func test_displayContent_updatesMinimapAsync() {
-        // Given — give the textView/scrollView a real frame so docWidth > 0 after ensureLayout
-        sut.view.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        sut.scrollView.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        sut.textView.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        sut.textView.textContainer?.containerSize = NSSize(width: 760, height: CGFloat.greatestFiniteMagnitude)
-        
-        let content = NSAttributedString(string: "# Test for Minimap")
-        let mockMinimap = MockMinimapViewForPreview()
-        sut.minimapView = mockMinimap
-        
-        // When
-        sut.displayContent(content)
-        
-        // Wait for async update
-        let expectation = self.expectation(description: "Minimap update")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
-        
-        // Then - minimap should receive update
-        XCTAssertTrue(mockMinimap.updateContentCalled, "Minimap should receive content update")
-    }
-    
-    func test_displayContent_passesDocumentDimensions_toMinimap() {
-        // Given — give the textView/scrollView a real frame so docWidth > 0 after ensureLayout
-        sut.view.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        sut.scrollView.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        sut.textView.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
-        sut.textView.textContainer?.containerSize = NSSize(width: 760, height: CGFloat.greatestFiniteMagnitude)
-        
-        let content = NSAttributedString(string: "# Test with Dimensions")
-        let mockMinimap = MockMinimapViewForPreview()
-        sut.minimapView = mockMinimap
-        
-        // When
-        sut.displayContent(content)
-        
-        // Wait for async update
-        let expectation = self.expectation(description: "Dimensions update")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
-        
-        // Then - minimap should receive document dimensions
-        XCTAssertTrue(mockMinimap.updateContentCalled, "Minimap should receive update with dimensions")
-    }
-    
     // MARK: - Zoom Tests
     
     func test_zoomLevel_initialValue_shouldBeOne() {
@@ -333,64 +283,6 @@ final class PreviewViewControllerTests: XCTestCase {
         NotificationCenter.default.removeObserver(observer)
     }
     
-    // MARK: - MinimapViewDelegate Tests
-    
-    func test_minimapDidRequestScroll_scrollsContent() {
-        // Given
-        let content = NSAttributedString(string: String(repeating: "Line\n", count: 100))
-        sut.displayContent(content)
-        
-        // Wait for layout
-        let layoutExpectation = self.expectation(description: "Layout")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            layoutExpectation.fulfill()
-        }
-        wait(for: [layoutExpectation], timeout: 1.0)
-        
-        // When
-        sut.minimapDidRequestScroll(to: 0.5, isDragging: true)
-        
-        // Then - should not crash
-        XCTAssertTrue(true, "Scroll request should be handled")
-    }
-    
-    func test_minimapDidRequestScroll_dragging_usesInstantScroll() {
-        // Given
-        let content = NSAttributedString(string: String(repeating: "Line\n", count: 100))
-        sut.displayContent(content)
-        
-        // When
-        sut.minimapDidRequestScroll(to: 0.3, isDragging: true)
-        
-        // Then - should not crash (instant scroll)
-        XCTAssertTrue(true, "Dragging scroll should use instant scroll")
-    }
-    
-    func test_minimapDidRequestScroll_click_usesAnimatedScroll() {
-        // Given
-        let content = NSAttributedString(string: String(repeating: "Line\n", count: 100))
-        sut.displayContent(content)
-        
-        // When
-        sut.minimapDidRequestScroll(to: 0.3, isDragging: false)
-        
-        // Then - should not crash (animated scroll)
-        XCTAssertTrue(true, "Click scroll should use animated scroll")
-    }
-    
-    func test_minimapDidRequestScroll_clampsPosition() {
-        // Given
-        let content = NSAttributedString(string: "Short content")
-        sut.displayContent(content)
-        
-        // When - request scroll beyond content
-        sut.minimapDidRequestScroll(to: 2.0, isDragging: true)
-        sut.minimapDidRequestScroll(to: -0.5, isDragging: true)
-        
-        // Then - should clamp without crashing
-        XCTAssertTrue(true, "Scroll positions should be clamped")
-    }
-    
     // MARK: - Theme Tests
     
     func test_viewRespondsToThemeChange() {
@@ -411,31 +303,6 @@ final class PreviewViewControllerTests: XCTestCase {
     }
     
     // MARK: - Scroll Handling Tests
-    
-    func test_scrollViewDidScroll_notifiesMinimap() {
-        // Given
-        let mockMinimap = MockMinimapViewForPreview()
-        sut.minimapView = mockMinimap
-        
-        let content = NSAttributedString(string: String(repeating: "Line\n", count: 100))
-        sut.displayContent(content)
-        
-        // When - simulate scroll notification
-        NotificationCenter.default.post(
-            name: NSView.boundsDidChangeNotification,
-            object: sut.scrollView?.contentView
-        )
-        
-        // Wait for throttle
-        let expectation = self.expectation(description: "Scroll throttle")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
-        
-        // Then - minimap should receive viewport update
-        XCTAssertTrue(mockMinimap.updateViewportCalled, "Minimap should receive viewport update on scroll")
-    }
     
     // MARK: - Memory Tests
     
@@ -470,33 +337,6 @@ final class PreviewViewControllerTests: XCTestCase {
         XCTAssertEqual(displayedString?.string, "Bold Red Text", "Text should be preserved")
     }
     
-    func test_minimapView_canBeSetAndAccessed() {
-        // Given
-        let mockMinimap = MockMinimapViewForPreview()
-        
-        // When
-        sut.minimapView = mockMinimap
-        
-        // Then - minimap should be accessible
-        XCTAssertNotNil(sut.minimapView, "Minimap should be set and accessible")
-        XCTAssertTrue(sut.minimapView === mockMinimap, "Minimap should be the same instance")
-    }
-    
-    func test_minimapView_propertyIsWeak() {
-        // Test verifies that the minimapView property is declared as weak
-        // by checking that we can assign nil to it
-        
-        // Given
-        let mockMinimap = MockMinimapViewForPreview()
-        sut.minimapView = mockMinimap
-        XCTAssertNotNil(sut.minimapView, "Minimap should be set")
-        
-        // When
-        sut.minimapView = nil
-        
-        // Then - should accept nil assignment (weak references can be nil)
-        XCTAssertNil(sut.minimapView, "Minimap should be nil after setting to nil")
-    }
     // MARK: - Re-entrancy Guard Tests
     
     func test_displayContent_rapidCalls_updatesTextStorage() {
@@ -525,27 +365,6 @@ final class PreviewViewControllerTests: XCTestCase {
         // Then — should not crash, content should be the same
         XCTAssertEqual(sut.textView?.textStorage?.string, "Same content",
                        "Identical content should be handled efficiently")
-    }
-    
-    func test_textViewFrameDidChange_defersToAsync() {
-        // Given — verify that the frame change handler exists and doesn't crash
-        // when there's no content. We test with zero-width textView (headless) which
-        // causes the handler to skip the re-push (width delta < 1).
-        let mockMinimap = MockMinimapViewForPreview()
-        sut.minimapView = mockMinimap
-        
-        // When — trigger a frame change notification without content
-        // The handler should bail out early (no unzoomedContent) and not crash.
-        // We don't set a real frame because ensureLayout can crash in headless tests.
-        
-        let expectation = self.expectation(description: "Frame change handled")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
-        
-        // Then — should not crash (the handler checks for nil content and defers safely)
-        XCTAssertTrue(true, "textViewFrameDidChange handler should be safe in headless environment")
     }
     
     func test_prepareForDisplay_resetsContentHash() {
@@ -606,31 +425,5 @@ final class PreviewViewControllerTests: XCTestCase {
         let afterResize = sut.textView?.layoutManager?.allowsNonContiguousLayout ?? false
         XCTAssertTrue(afterResize,
                       "allowsNonContiguousLayout must remain true after live resize ends")
-    }
-}
-
-// MARK: - Mock Minimap
-
-/// Mock MinimapView for testing PreviewViewController's minimap integration
-private class MockMinimapViewForPreview: MinimapView {
-    var updateContentCalled = false
-    var updateViewportCalled = false
-    var lastDocumentWidth: CGFloat = 0
-    var lastDocumentHeight: CGFloat = 0
-    var lastViewportStart: CGFloat = 0
-    var lastViewportHeight: CGFloat = 0
-    
-    override func updateContent(with attributedString: NSAttributedString, documentWidth: CGFloat = 0, documentHeight: CGFloat = 0) {
-        updateContentCalled = true
-        lastDocumentWidth = documentWidth
-        lastDocumentHeight = documentHeight
-        // Don't call super to avoid actual image generation in tests
-    }
-    
-    override func updateViewport(start: CGFloat, height: CGFloat) {
-        updateViewportCalled = true
-        lastViewportStart = start
-        lastViewportHeight = height
-        // Don't call super to avoid actual drawing in tests
     }
 }

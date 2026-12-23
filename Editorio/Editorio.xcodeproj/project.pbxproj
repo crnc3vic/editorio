@@ -53,7 +53,6 @@
 		00100000000000000000C069 /* MarkdownDocument+InlineImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C069 /* MarkdownDocument+InlineImages.swift */; };
 		00100000000000000000C06A /* ImageFolderAccessBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C06A /* ImageFolderAccessBar.swift */; };
 		00100000000000000000C06D /* PreviewImageWidthTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C06D /* PreviewImageWidthTracker.swift */; };
-		00100000000000000000C06F /* MinimapLineRuns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C06F /* MinimapLineRuns.swift */; };
 		00100000000000000000C072 /* PreviewViewController+InlineImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C072 /* PreviewViewController+InlineImages.swift */; };
 		00100000000000000000C06C /* PNGStripDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C06C /* PNGStripDecoder.swift */; };
 		00100000000000000000C070 /* PNGChunks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00200000000000000000C070 /* PNGChunks.swift */; };
@@ -73,7 +72,6 @@
 		001000000000000000000015 /* KeyboardHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000015 /* KeyboardHandler.swift */; };
 		001000000000000000000016 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000016 /* Theme.swift */; };
 		001000000000000000000017 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000017 /* Assets.xcassets */; };
-		001000000000000000000020 /* MinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000020 /* MinimapView.swift */; };
 		001000000000000000000021 /* ZoomControlBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000021 /* ZoomControlBar.swift */; };
 		001000000000000000000022 /* AboutWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000022 /* AboutWindowController.swift */; };
 		001000000000000000000023 /* Logo.svg in Resources */ = {isa = PBXBuildFile; fileRef = 002000000000000000000023 /* Logo.svg */; };
@@ -181,7 +179,6 @@
 		'00T100000000000000000009' = {isa = PBXBuildFile; fileRef = 00T200000000000000000009; };
 		'00T100000000000000000E01' = {isa = PBXBuildFile; fileRef = 00T200000000000000000E01; };
 		'00T100000000000000000010' = {isa = PBXBuildFile; fileRef = 00T200000000000000000010; };
-		'00T100000000000000000011' = {isa = PBXBuildFile; fileRef = 00T200000000000000000011; };
 		'00T100000000000000000012' = {isa = PBXBuildFile; fileRef = 00T200000000000000000012; };
 		'00T100000000000000000013' = {isa = PBXBuildFile; fileRef = 00T200000000000000000013; };
 		'00T1000000000000000C0662' = {isa = PBXBuildFile; fileRef = 00T2000000000000000C0662; };
@@ -270,7 +267,6 @@
 		'00T100000000000000000C02' = {isa = PBXBuildFile; fileRef = 00T200000000000000000C02; };
 		'00T100000000000000000C03' = {isa = PBXBuildFile; fileRef = 00T200000000000000000C03; };
 		'00T100000000000000000C5A' = {isa = PBXBuildFile; fileRef = 00T200000000000000000C5A; };
-		'00T100000000000000000MHC' = {isa = PBXBuildFile; fileRef = 00T200000000000000000MHC; };
 		'00T100000000000000000P2A' = {isa = PBXBuildFile; fileRef = 00T200000000000000000P2A; };
 		'00T100000000000000000P2B' = {isa = PBXBuildFile; fileRef = 00T200000000000000000P2B; };
 		'00T100000000000000000P2C' = {isa = PBXBuildFile; fileRef = 00T200000000000000000P2C; };
@@ -297,9 +293,6 @@
 		'00T100000000000000001100' = {isa = PBXBuildFile; fileRef = 00T200000000000000001100; };
 		'00T100000000000000001101' = {isa = PBXBuildFile; fileRef = 00T200000000000000001101; };
 		'00T1000000000000000MM01' = {isa = PBXBuildFile; fileRef = 00T2000000000000000MM01; };
-		'00T1000000000000000MM02' = {isa = PBXBuildFile; fileRef = 00T2000000000000000MM02; };
-		'00T1000000000000000MM03' = {isa = PBXBuildFile; fileRef = 00T2000000000000000MM03; };
-		'00T1000000000000000MM04' = {isa = PBXBuildFile; fileRef = 00T2000000000000000MM04; };
 		'00T100000000000000DDM1' = {isa = PBXBuildFile; fileRef = 00T200000000000000DDM1; };
 		'00T100000000000000FBSTV' = {isa = PBXBuildFile; fileRef = 00T200000000000000FBSTV; };
 		'00T1000000000000FDASYNC' = {isa = PBXBuildFile; fileRef = 00T2000000000000FDASYNC; };
@@ -316,13 +309,7 @@
 		C10542478EBF3BB46981DF72 /* EmojiShortcodeMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD648B4AC31FA5FE4B6FFCE /* EmojiShortcodeMap.swift */; };
 		00T1000000000000000EMJ02 /* EmojiShortcodeTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00T2000000000000000EMJ02 /* EmojiShortcodeTables.swift */; };
 		C50A4C0C84C6B49FE45CB168 /* EditorMinimapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C54FD083A0E54F859A35B9 /* EditorMinimapView.swift */; };
-		A1D0C0DE5CA0000000000001 /* MinimapContentScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA0000000000002 /* MinimapContentScan.swift */; };
-		A1D0C0DE5CB0000000000009 /* MinimapEditorAnchor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB000000000000A /* MinimapEditorAnchor.swift */; };
-		A1D0C0DE5CB0000000000007 /* EditorMinimapPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000008 /* EditorMinimapPalette.swift */; };
 		A1D0C0DE5CB00000000A0003 /* SourceViewController+MappedScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0004 /* SourceViewController+MappedScroll.swift */; };
-		A1D0C0DE5CB00000000A0001 /* MappedMinimapContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0002 /* MappedMinimapContent.swift */; };
-		A1D0C0DE5CB00000000A0007 /* EditorMinimapView+StructuralMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0008 /* EditorMinimapView+StructuralMark.swift */; };
-		A1D0C0DE5CB0000000000003 /* MinimapCellRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000004 /* MinimapCellRenderer.swift */; };
 		A1D0C0DE5CB0000000000001 /* MinimapGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */; };
 		21A00E4998814D3A93F3706E /* SplitDividerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16C9322B8CCA4B969504DB70 /* SplitDividerView.swift */; };
 		7A45884E6F164EFE8004B5FD /* SplitScrollSyncController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 657928CE9F20474082D87058 /* SplitScrollSyncController.swift */; };
@@ -338,7 +325,6 @@
 		B7C8D9E0F1A2B3C4D5E6F703 /* LargeTierSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F704 /* LargeTierSwitchTests.swift */; };
 		B7C8D9E0F1A2B3C4D5E6F70B /* ListKeystrokeFreezeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */; };
 		B7C8D9E0F1A2B3C4D5E6F70D /* LargeTierUndoFlushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */; };
-		A1D0C0DE5CA0000000000003 /* MinimapContentScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */; };
 		A1D0C0DE5CB00000000A0005 /* MappedFileMinimapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB00000000A0006 /* MappedFileMinimapTests.swift */; };
 		A1D0C0DE5CC0000000000001 /* PerfBudget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CC0000000000002 /* PerfBudget.swift */; };
 		A1D0C0DE5CB0000000000005 /* MinimapGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */; };
@@ -435,6 +421,24 @@
 		63EE28035AE3B34B119E7132 /* LargeFileMinimapScrollTests+Continuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 674F2912E67FF4890B3C1176 /* LargeFileMinimapScrollTests+Continuity.swift */; };
 		6A9F9C98365B306B4F65B2D7 /* ThemeManager+Default.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40F94A711C542EB52922E56 /* ThemeManager+Default.swift */; };
 		AAFD03676E15CE6A205E8075 /* DefaultThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00CED7B23432FB49A04455EC /* DefaultThemeTests.swift */; };
+		A1D0C0DE5BA192D86610EDD6 /* MinimapCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA192D86610EDD6 /* MinimapCanvas.swift */; };
+		A1D0C0DE5B91F7CE753B7E3E /* MinimapGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C91F7CE753B7E3E /* MinimapGlyphs.swift */; };
+		A1D0C0DE5B2C5FC17C6FB4C1 /* MinimapLineBreaks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C2C5FC17C6FB4C1 /* MinimapLineBreaks.swift */; };
+		A1D0C0DE5BD680E8E60E4693 /* MinimapRowIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CD680E8E60E4693 /* MinimapRowIndex.swift */; };
+		A1D0C0DE5BDB63645ADAD85F /* MinimapRowWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CDB63645ADAD85F /* MinimapRowWalk.swift */; };
+		A1D0C0DE5B2DD71CD6B53036 /* MinimapScrollObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C2DD71CD6B53036 /* MinimapScrollObserver.swift */; };
+		A1D0C0DE5B82779D26F4D044 /* MinimapSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C82779D26F4D044 /* MinimapSource.swift */; };
+		A1D0C0DE5BA00B73A991C147 /* MinimapSyntaxColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CA00B73A991C147 /* MinimapSyntaxColors.swift */; };
+		A1D0C0DE5B37B584B758B57B /* MinimapText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C37B584B758B57B /* MinimapText.swift */; };
+		A1D0C0DE5B4F16F0F43CAE56 /* MinimapTopLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C4F16F0F43CAE56 /* MinimapTopLine.swift */; };
+		A1D0C0DE5B3B7FF49903D422 /* MinimapWrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C3B7FF49903D422 /* MinimapWrap.swift */; };
+		A1D0C0DE5BB2D37F1AAB788C /* PreviewMinimap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB2D37F1AAB788C /* PreviewMinimap.swift */; };
+		A1D0C0DE5B9C64EB2927E3E2 /* PreviewRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C9C64EB2927E3E2 /* PreviewRows.swift */; };
+		A1D0C0DE5B9F1B7FD5B3C81F /* SourceMinimap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C9F1B7FD5B3C81F /* SourceMinimap.swift */; };
+		A1D0C0DE5BE0BD56623DE0B6 /* SourceMinimapRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CE0BD56623DE0B6 /* SourceMinimapRows.swift */; };
+		A1D0C0DE5BB12F0E3CC5E0DA /* MinimapRowIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CB12F0E3CC5E0DA /* MinimapRowIndexTests.swift */; };
+		A1D0C0DE5B1872DF2719A2B3 /* MinimapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5C1872DF2719A2B3 /* MinimapTests.swift */; };
+		A1D0C0DE5BBC3A6A2B950FF8 /* MinimapDrawingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0C0DE5CBC3A6A2B950FF8 /* MinimapDrawingTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -494,7 +498,6 @@
 		00200000000000000000C069 /* MarkdownDocument+InlineImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MarkdownDocument+InlineImages.swift"; sourceTree = "<group>"; };
 		00200000000000000000C06A /* ImageFolderAccessBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageFolderAccessBar.swift; sourceTree = "<group>"; };
 		00200000000000000000C06D /* PreviewImageWidthTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewImageWidthTracker.swift; sourceTree = "<group>"; };
-		00200000000000000000C06F /* MinimapLineRuns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapLineRuns.swift; sourceTree = "<group>"; };
 		00200000000000000000C072 /* PreviewViewController+InlineImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PreviewViewController+InlineImages.swift"; sourceTree = "<group>"; };
 		00200000000000000000C06C /* PNGStripDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PNGStripDecoder.swift; sourceTree = "<group>"; };
 		00200000000000000000C070 /* PNGChunks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PNGChunks.swift; sourceTree = "<group>"; };
@@ -516,7 +519,6 @@
 		002000000000000000000017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		002000000000000000000018 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		002000000000000000000019 /* Editorio.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Editorio.entitlements; sourceTree = "<group>"; };
-		002000000000000000000020 /* MinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapView.swift; sourceTree = "<group>"; };
 		002000000000000000000021 /* ZoomControlBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomControlBar.swift; sourceTree = "<group>"; };
 		002000000000000000000022 /* AboutWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutWindowController.swift; sourceTree = "<group>"; };
 		002000000000000000000023 /* Logo.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; path = Logo.svg; sourceTree = "<group>"; };
@@ -623,7 +625,6 @@
 		'00T200000000000000000009' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocumentTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000E01' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileEncodingDetectorTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000010' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
-		'00T200000000000000000011' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapViewTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000012' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewViewControllerTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000013' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegateTests.swift; sourceTree = "<group>"; };
 		'00T2000000000000000C0662' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegatePrintRoutingTests.swift; sourceTree = "<group>"; };
@@ -712,7 +713,6 @@
 		'00T200000000000000000C02' = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
 		'00T200000000000000000C03' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewScrollCrashRegressionTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000C5A' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePresenterDeinitDeadlockTests.swift; sourceTree = "<group>"; };
-		'00T200000000000000000MHC' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapHeadingContrastTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000P2A' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceTabPartIITests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000P2B' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000000P2C' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceBannedAPITests.swift; sourceTree = "<group>"; };
@@ -739,9 +739,6 @@
 		'00T200000000000000001100' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditingPerformanceFlatScalingTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000001101' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditingPerformanceBeforeAfterSimulation.swift; sourceTree = "<group>"; };
 		'00T2000000000000000MM01' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSwitchLatencyTests.swift; sourceTree = "<group>"; };
-		'00T2000000000000000MM02' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorMinimapTrackingTests.swift; sourceTree = "<group>"; };
-		'00T2000000000000000MM03' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorMinimapStructuralModeTests.swift; sourceTree = "<group>"; };
-		'00T2000000000000000MM04' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabMinimapDMAICObservationalTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000DDM1' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultDisplayModeRegressionTests.swift; sourceTree = "<group>"; };
 		'00T200000000000000FBSTV' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindBarLargeEditorTests.swift; sourceTree = "<group>"; };
 		'00T2000000000000FDASYNC' = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindAsyncScanTests.swift; sourceTree = "<group>"; };
@@ -758,14 +755,8 @@
 		ADD648B4AC31FA5FE4B6FFCE /* EmojiShortcodeMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EmojiShortcodeMap.swift; path = Editorio/Core/Editing/EmojiShortcodeMap.swift; sourceTree = SOURCE_ROOT; };
 		00T2000000000000000EMJ02 /* EmojiShortcodeTables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EmojiShortcodeTables.swift; path = Editorio/Core/Editing/EmojiShortcodeTables.swift; sourceTree = SOURCE_ROOT; };
 		C8C54FD083A0E54F859A35B9 /* EditorMinimapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EditorMinimapView.swift; path = Editorio/Views/Components/EditorMinimapView.swift; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CA0000000000002 /* MinimapContentScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapContentScan.swift; path = Editorio/Views/Components/MinimapContentScan.swift; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CB000000000000A /* MinimapEditorAnchor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapEditorAnchor.swift; path = Editorio/Views/Components/MinimapEditorAnchor.swift; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CB0000000000008 /* EditorMinimapPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EditorMinimapPalette.swift; path = Editorio/Views/Components/EditorMinimapPalette.swift; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CB00000000A0004 /* SourceViewController+MappedScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SourceViewController+MappedScroll.swift"; path = "Editorio/Views/SourceViewController+MappedScroll.swift"; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CB00000000A0002 /* MappedMinimapContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MappedMinimapContent.swift; path = Editorio/Views/Components/MappedMinimapContent.swift; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CB00000000A0008 /* EditorMinimapView+StructuralMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "EditorMinimapView+StructuralMark.swift"; path = "Editorio/Views/Components/EditorMinimapView+StructuralMark.swift"; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CB0000000000004 /* MinimapCellRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapCellRenderer.swift; path = Editorio/Views/Components/MinimapCellRenderer.swift; sourceTree = SOURCE_ROOT; };
-		A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapGeometry.swift; path = Editorio/Views/Components/MinimapGeometry.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapGeometry.swift; path = Editorio/Views/Components/Minimap/MinimapGeometry.swift; sourceTree = SOURCE_ROOT; };
 		16C9322B8CCA4B969504DB70 /* SplitDividerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SplitDividerView.swift; path = Editorio/Views/Components/SplitDividerView.swift; sourceTree = SOURCE_ROOT; };
 		657928CE9F20474082D87058 /* SplitScrollSyncController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SplitScrollSyncController.swift; path = Editorio/Views/Components/SplitScrollSyncController.swift; sourceTree = SOURCE_ROOT; };
 		DD655BEAF3034E62A1A345A7 /* SplitPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SplitPane.swift; path = Editorio/Views/Components/SplitPane.swift; sourceTree = SOURCE_ROOT; };
@@ -778,7 +769,6 @@
 		5C0E1A2B3C4D5E6F70810008 /* StableScrollGeometry+Placement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StableScrollGeometry+Placement.swift"; path = "Editorio/Views/Components/StableScrollGeometry+Placement.swift"; sourceTree = SOURCE_ROOT; };
 		5C0E1A2B3C4D5E6F70810002 /* StableHeightModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StableHeightModel.swift; path = Editorio/Views/Components/StableHeightModel.swift; sourceTree = SOURCE_ROOT; };
 		B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeTierUndoFlushTests.swift; sourceTree = "<group>"; };
-		A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapContentScanTests.swift; sourceTree = "<group>"; };
 		A1D0C0DE5CB00000000A0006 /* MappedFileMinimapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MappedFileMinimapTests.swift; path = EditorioTests/Views/MappedFileMinimapTests.swift; sourceTree = SOURCE_ROOT; };
 		A1D0C0DE5CC0000000000002 /* PerfBudget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfBudget.swift; sourceTree = "<group>"; };
 		A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinimapGeometryTests.swift; sourceTree = "<group>"; };
@@ -878,6 +868,24 @@
 		674F2912E67FF4890B3C1176 /* LargeFileMinimapScrollTests+Continuity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LargeFileMinimapScrollTests+Continuity.swift"; sourceTree = "<group>"; };
 		A40F94A711C542EB52922E56 /* ThemeManager+Default.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ThemeManager+Default.swift"; sourceTree = "<group>"; };
 		00CED7B23432FB49A04455EC /* DefaultThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultThemeTests.swift; sourceTree = "<group>"; };
+		A1D0C0DE5CA192D86610EDD6 /* MinimapCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapCanvas.swift; path = Editorio/Views/Components/Minimap/MinimapCanvas.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C91F7CE753B7E3E /* MinimapGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapGlyphs.swift; path = Editorio/Views/Components/Minimap/MinimapGlyphs.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C2C5FC17C6FB4C1 /* MinimapLineBreaks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapLineBreaks.swift; path = Editorio/Views/Components/Minimap/MinimapLineBreaks.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CD680E8E60E4693 /* MinimapRowIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapRowIndex.swift; path = Editorio/Views/Components/Minimap/MinimapRowIndex.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CDB63645ADAD85F /* MinimapRowWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapRowWalk.swift; path = Editorio/Views/Components/Minimap/MinimapRowWalk.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C2DD71CD6B53036 /* MinimapScrollObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapScrollObserver.swift; path = Editorio/Views/Components/Minimap/MinimapScrollObserver.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C82779D26F4D044 /* MinimapSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapSource.swift; path = Editorio/Views/Components/Minimap/MinimapSource.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CA00B73A991C147 /* MinimapSyntaxColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapSyntaxColors.swift; path = Editorio/Views/Components/Minimap/MinimapSyntaxColors.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C37B584B758B57B /* MinimapText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapText.swift; path = Editorio/Views/Components/Minimap/MinimapText.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C4F16F0F43CAE56 /* MinimapTopLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapTopLine.swift; path = Editorio/Views/Components/Minimap/MinimapTopLine.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C3B7FF49903D422 /* MinimapWrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapWrap.swift; path = Editorio/Views/Components/Minimap/MinimapWrap.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CB2D37F1AAB788C /* PreviewMinimap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PreviewMinimap.swift; path = Editorio/Views/Components/Minimap/PreviewMinimap.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C9C64EB2927E3E2 /* PreviewRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PreviewRows.swift; path = Editorio/Views/Components/Minimap/PreviewRows.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C9F1B7FD5B3C81F /* SourceMinimap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SourceMinimap.swift; path = Editorio/Views/Components/Minimap/SourceMinimap.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CE0BD56623DE0B6 /* SourceMinimapRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SourceMinimapRows.swift; path = Editorio/Views/Components/Minimap/SourceMinimapRows.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CB12F0E3CC5E0DA /* MinimapRowIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapRowIndexTests.swift; path = EditorioTests/Views/MinimapRowIndexTests.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5C1872DF2719A2B3 /* MinimapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapTests.swift; path = EditorioTests/Views/MinimapTests.swift; sourceTree = SOURCE_ROOT; };
+		A1D0C0DE5CBC3A6A2B950FF8 /* MinimapDrawingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MinimapDrawingTests.swift; path = EditorioTests/Views/MinimapDrawingTests.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1151,7 +1159,6 @@
 				00200000000000000000FT01,
 				002000000000000000000100 /* GoToLinePanel.swift */,
 				002000000000000000000026 /* LineNumberRulerView.swift */,
-				002000000000000000000020 /* MinimapView.swift */,
 				0020000000000000000009A1 /* PreviewPlaceholders.swift */,
 				002000000000000000000029 /* StatusBarView.swift */,
 				002000000000000000000B03 /* TabBarView.swift */,
@@ -1164,15 +1171,23 @@
 				002000000000000000000021 /* ZoomControlBar.swift */,
 				00200000000000000000C06A /* ImageFolderAccessBar.swift */,
 				00200000000000000000C06D /* PreviewImageWidthTracker.swift */,
-				00200000000000000000C06F /* MinimapLineRuns.swift */,
 				C8C54FD083A0E54F859A35B9 /* EditorMinimapView.swift */,
-				A1D0C0DE5CA0000000000002 /* MinimapContentScan.swift */,
-				A1D0C0DE5CB000000000000A /* MinimapEditorAnchor.swift */,
-				A1D0C0DE5CB0000000000008 /* EditorMinimapPalette.swift */,
+				A1D0C0DE5CE0BD56623DE0B6 /* SourceMinimapRows.swift */,
+				A1D0C0DE5C9F1B7FD5B3C81F /* SourceMinimap.swift */,
+				A1D0C0DE5C9C64EB2927E3E2 /* PreviewRows.swift */,
+				A1D0C0DE5CB2D37F1AAB788C /* PreviewMinimap.swift */,
+				A1D0C0DE5C3B7FF49903D422 /* MinimapWrap.swift */,
+				A1D0C0DE5C4F16F0F43CAE56 /* MinimapTopLine.swift */,
+				A1D0C0DE5C37B584B758B57B /* MinimapText.swift */,
+				A1D0C0DE5CA00B73A991C147 /* MinimapSyntaxColors.swift */,
+				A1D0C0DE5C82779D26F4D044 /* MinimapSource.swift */,
+				A1D0C0DE5C2DD71CD6B53036 /* MinimapScrollObserver.swift */,
+				A1D0C0DE5CDB63645ADAD85F /* MinimapRowWalk.swift */,
+				A1D0C0DE5CD680E8E60E4693 /* MinimapRowIndex.swift */,
+				A1D0C0DE5C2C5FC17C6FB4C1 /* MinimapLineBreaks.swift */,
+				A1D0C0DE5C91F7CE753B7E3E /* MinimapGlyphs.swift */,
+				A1D0C0DE5CA192D86610EDD6 /* MinimapCanvas.swift */,
 				A1D0C0DE5CB00000000A0004 /* SourceViewController+MappedScroll.swift */,
-				A1D0C0DE5CB00000000A0002 /* MappedMinimapContent.swift */,
-				A1D0C0DE5CB00000000A0008 /* EditorMinimapView+StructuralMark.swift */,
-				A1D0C0DE5CB0000000000004 /* MinimapCellRenderer.swift */,
 				A1D0C0DE5CB0000000000002 /* MinimapGeometry.swift */,
 				16C9322B8CCA4B969504DB70 /* SplitDividerView.swift */,
 				657928CE9F20474082D87058 /* SplitScrollSyncController.swift */,
@@ -1477,19 +1492,17 @@
 				B7C8D9E0F1A2B3C4D5E6F802 /* MarkdownFenceIndexTests.swift */,
 				B7C8D9E0F1A2B3C4D5E6F70C /* ListKeystrokeFreezeTests.swift */,
 				B7C8D9E0F1A2B3C4D5E6F70E /* LargeTierUndoFlushTests.swift */,
-				A1D0C0DE5CA0000000000004 /* MinimapContentScanTests.swift */,
 				A1D0C0DE5CB00000000A0006 /* MappedFileMinimapTests.swift */,
 				A1D0C0DE5CB0000000000006 /* MinimapGeometryTests.swift */,
+				A1D0C0DE5C1872DF2719A2B3 /* MinimapTests.swift */,
+				A1D0C0DE5CBC3A6A2B950FF8 /* MinimapDrawingTests.swift */,
+				A1D0C0DE5CB12F0E3CC5E0DA /* MinimapRowIndexTests.swift */,
 				00T200000000000000HMPV,
 				00T2000000000000000MM01,
-				00T2000000000000000MM02,
-				00T2000000000000000MM03,
-				00T2000000000000000MM04,
 				00T200000000000000000A33,
 				00T200000000000000000A32,
 				00T200000000000000000800,
 				00T200000000000000001000,
-				00T200000000000000000011,
 				00T200000000000000000012,
 				00T200000000000000000B02,
 				00T200000000000000000B03,
@@ -1510,7 +1523,6 @@
 				00T200000000000000001100,
 				00T200000000000000001101,
 				00T200000000000000000SB1,
-				00T200000000000000000MHC,
 				8835CF4533790774AE0E93A9 /* PreviewInteractionTests.swift */,
 				4CB299D2FA826DAC2C0C3C1E /* WindowTestCase.swift */,
 				9E195BF45C804AC52EB07A9E /* FormatCommandTests.swift */,
@@ -1751,7 +1763,6 @@
 				00100000000000000000C069 /* MarkdownDocument+InlineImages.swift in Sources */,
 				00100000000000000000C06A /* ImageFolderAccessBar.swift in Sources */,
 				00100000000000000000C06D /* PreviewImageWidthTracker.swift in Sources */,
-				00100000000000000000C06F /* MinimapLineRuns.swift in Sources */,
 				00100000000000000000C072 /* PreviewViewController+InlineImages.swift in Sources */,
 				00100000000000000000C06C /* PNGStripDecoder.swift in Sources */,
 				00100000000000000000C070 /* PNGChunks.swift in Sources */,
@@ -1782,7 +1793,6 @@
 				001000000000000000000015 /* KeyboardHandler.swift in Sources */,
 				001000000000000000000WIA,
 				001000000000000000000016 /* Theme.swift in Sources */,
-				001000000000000000000020 /* MinimapView.swift in Sources */,
 				001000000000000000000021 /* ZoomControlBar.swift in Sources */,
 				001000000000000000000022 /* AboutWindowController.swift in Sources */,
 				001000000000000000000024 /* ViewModeToggle.swift in Sources */,
@@ -1871,13 +1881,22 @@
 				00F1E7A00500000000000000 /* EditorLineNumberRuler.swift in Sources */,
 				A9744C88A10393532EA63C04 /* LargeFileEditorView.swift in Sources */,
 				C50A4C0C84C6B49FE45CB168 /* EditorMinimapView.swift in Sources */,
-				A1D0C0DE5CA0000000000001 /* MinimapContentScan.swift in Sources */,
-				A1D0C0DE5CB0000000000009 /* MinimapEditorAnchor.swift in Sources */,
-				A1D0C0DE5CB0000000000007 /* EditorMinimapPalette.swift in Sources */,
+				A1D0C0DE5BE0BD56623DE0B6 /* SourceMinimapRows.swift in Sources */,
+				A1D0C0DE5B9F1B7FD5B3C81F /* SourceMinimap.swift in Sources */,
+				A1D0C0DE5B9C64EB2927E3E2 /* PreviewRows.swift in Sources */,
+				A1D0C0DE5BB2D37F1AAB788C /* PreviewMinimap.swift in Sources */,
+				A1D0C0DE5B3B7FF49903D422 /* MinimapWrap.swift in Sources */,
+				A1D0C0DE5B4F16F0F43CAE56 /* MinimapTopLine.swift in Sources */,
+				A1D0C0DE5B37B584B758B57B /* MinimapText.swift in Sources */,
+				A1D0C0DE5BA00B73A991C147 /* MinimapSyntaxColors.swift in Sources */,
+				A1D0C0DE5B82779D26F4D044 /* MinimapSource.swift in Sources */,
+				A1D0C0DE5B2DD71CD6B53036 /* MinimapScrollObserver.swift in Sources */,
+				A1D0C0DE5BDB63645ADAD85F /* MinimapRowWalk.swift in Sources */,
+				A1D0C0DE5BD680E8E60E4693 /* MinimapRowIndex.swift in Sources */,
+				A1D0C0DE5B2C5FC17C6FB4C1 /* MinimapLineBreaks.swift in Sources */,
+				A1D0C0DE5B91F7CE753B7E3E /* MinimapGlyphs.swift in Sources */,
+				A1D0C0DE5BA192D86610EDD6 /* MinimapCanvas.swift in Sources */,
 				A1D0C0DE5CB00000000A0003 /* SourceViewController+MappedScroll.swift in Sources */,
-				A1D0C0DE5CB00000000A0001 /* MappedMinimapContent.swift in Sources */,
-				A1D0C0DE5CB00000000A0007 /* EditorMinimapView+StructuralMark.swift in Sources */,
-				A1D0C0DE5CB0000000000003 /* MinimapCellRenderer.swift in Sources */,
 				A1D0C0DE5CB0000000000001 /* MinimapGeometry.swift in Sources */,
 				21A00E4998814D3A93F3706E /* SplitDividerView.swift in Sources */,
 				7A45884E6F164EFE8004B5FD /* SplitScrollSyncController.swift in Sources */,
@@ -1986,7 +2005,6 @@
 				00T100000000000000000B5A,
 				00T100000000000000000C5A,
 				00T100000000000000000010,
-				00T100000000000000000011,
 				00T100000000000000000012,
 				00T100000000000000000014,
 				00T100000000000000000015,
@@ -2069,16 +2087,15 @@
 				B7C8D9E0F1A2B3C4D5E6F801 /* MarkdownFenceIndexTests.swift in Sources */,
 				B7C8D9E0F1A2B3C4D5E6F70B /* ListKeystrokeFreezeTests.swift in Sources */,
 				B7C8D9E0F1A2B3C4D5E6F70D /* LargeTierUndoFlushTests.swift in Sources */,
-				A1D0C0DE5CA0000000000003 /* MinimapContentScanTests.swift in Sources */,
 				A1D0C0DE5CB00000000A0005 /* MappedFileMinimapTests.swift in Sources */,
 				A1D0C0DE5CC0000000000001 /* PerfBudget.swift in Sources */,
 				A1D0C0DE5CB0000000000005 /* MinimapGeometryTests.swift in Sources */,
+				A1D0C0DE5B1872DF2719A2B3 /* MinimapTests.swift in Sources */,
+				A1D0C0DE5BBC3A6A2B950FF8 /* MinimapDrawingTests.swift in Sources */,
+				A1D0C0DE5BB12F0E3CC5E0DA /* MinimapRowIndexTests.swift in Sources */,
 				00T100000000000000HMPV,
 				00T100000000000000DDM1,
 				00T1000000000000000MM01,
-				00T1000000000000000MM02,
-				00T1000000000000000MM03,
-				00T1000000000000000MM04,
 				00T100000000000000000A33,
 				00T100000000000000000A31,
 				00T100000000000000000A32,
@@ -2093,7 +2110,6 @@
 				00T100000000000000001100,
 				00T100000000000000001101,
 				00T100000000000000000SB1,
-				00T100000000000000000MHC,
 				00T100000000000000000ARO,
 				00T100000000000000000ARH,
 				00T100000000000000000ARF,

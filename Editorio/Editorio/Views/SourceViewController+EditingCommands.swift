@@ -215,7 +215,7 @@ extension SourceViewController {
     /// `setContent`, so caret → line stays O(log n) and off the main thread.
     func windowDidLoad(in editor: LargeFileEditorView) {
         // The gutter shows file lines, as the status bar does, not window lines.
-        editor.editorView.lineNumberRuler?.lineNumberBase = windowedLoadedRange?.lowerBound ?? 0
+        editor.editorView.lineNumberRuler?.numberLines(from: windowedLoadedRange?.lowerBound ?? 0, of: windowedMMapFile?.lineCount ?? 0)
         // A window can start inside a code block: colour it from that block's opening line.
         if let mmap = windowedMMapFile, let start = windowedLoadedRange?.lowerBound, start > 0 {
             editor.findLeadingFence { mmap.fenceOpener(beforeLine: start) }
@@ -258,10 +258,11 @@ extension SourceViewController {
         // The jump lands while the new window's geometry is still settling
         // (the view stopped ~8 K lines short of the end, or scrolled sideways);
         // once settled, the text view's own move to that edge is exact.
-        let document = windowedDocument
+        let (document, drags, turns) = (windowedDocument, mappedDrags, editor.scrollGeometry?.wheelTurns)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self, weak editor] in
             guard let self = self, let editor = editor, self.largeFileEditor === editor,
-                  self.windowedDocument === document, let window = self.windowedLoadedRange,
+                  self.windowedDocument === document, self.mappedDrags == drags, editor.scrollGeometry?.wheelTurns == turns,  // the reader took the minimap or the wheel after this jump
+                  let window = self.windowedLoadedRange,
                   end ? window.upperBound >= mmap.lineCount : window.lowerBound == 0,
                   self.largeFileCaretLineColumn(editor.editorView.selectedRange().location).line == line else { return }
             if end { editor.editorView.moveToEndOfDocument(nil) } else { editor.editorView.moveToBeginningOfDocument(nil) }
@@ -278,6 +279,15 @@ extension SourceViewController {
             self.lineIndex.rebuild(from: "")
             NotificationCenter.default.post(name: .documentContentDidChange, object: document)
         }
+    }
+
+    /// D-080: remember where the user was in the tab being left, so the round trip brings the caret and
+    /// viewport back. Runs before the container changes its layout for `document`: a new width moves the
+    /// text. The large-file editor owns its own text view; not covered here.
+    func rememberPlace(leavingFor document: MarkdownDocument?) {
+        guard let outgoing = activeDocument, outgoing !== document, !isUsingLargeFileEditor else { return }
+        EditorViewStateStore.shared.save(EditorViewState(selectedRange: textView.selectedRange(),
+                                                         scrollOrigin: scrollView.contentView.bounds.origin), for: outgoing)
     }
 
     /// D-080: put the viewport back where this document's tab left it. Runs
@@ -416,7 +426,7 @@ extension SourceViewController {
             // The view goes there by the model of the new part. Until TextKit has laid it out, the
             // view stood where the old part was, and a load for that place moved the caret's line.
             mappedScrollTarget = target
-            mappedScrollColumn = caret - (editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) ?? caret)
+            mappedScrollColumn = (caret - (editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) ?? caret), 0)
             continueMappedScroll()
             if recheck { recheckLanding(editor, line: line, column: column, length: length, target: target) }
         } else {

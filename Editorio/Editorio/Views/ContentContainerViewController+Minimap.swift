@@ -4,37 +4,12 @@
 //
 //  Created 2026-09-16 — minimap show/hide toggle (View menu, ⇧⌘M, persisted).
 //
-//  WHY THIS FILE EXISTS
-//  --------------------
-//  `ContentContainerViewController` is over the CONTRIBUTING.md, "File size limits" cap and frozen,
-//  so the minimap visibility state machine was extracted here instead of
-//  growing it. It owns three concerns the main file no longer does:
+//  Which pane each minimap shows, and whether they show at all.
 //
-//    1. WHICH VIEW is actually collapsed. The legacy `minimapView`
-//       (`MinimapView`) is DEAD — `setupViews()` never adds it to the view
-//       hierarchy and `minimapWidthConstraint` is therefore never assigned.
-//       The old `toggleMinimap()` flipped that nil constraint and a nil
-//       view's `isHidden`, i.e. it was a **visual no-op**: `isShowingMinimap`
-//       moved but the user saw nothing. The minimap the user actually sees is
-//       the unified `EditorMinimapView` (`editorMinimap`, plus
-//       `splitSourceMinimap` while side-by-side is active), whose width
-//       constraint was created anonymously inline in `setupConstraints()`.
-//       This file locates those constraints (see
-//       `minimapWidthConstraints()`) so collapsing them is possible
-//       at all. Without that lookup there is nothing to collapse and the
-//       menu item would be another no-op.
-//
-//    2. PERSISTENCE + BROADCAST, kept OFF the behaviour-only path. See
-//       `setMinimapVisible(_:persist:broadcast:)`. Distraction-free mode
-//       brackets the minimap by calling `toggleMinimap()`; if that path
-//       persisted, ⇧⌘D would rewrite the user's GLOBAL preference and shove
-//       it into every other window. So `toggleMinimap()` stays
-//       behaviour-only (persist: false, broadcast: false) and the
-//       user-facing menu entry goes through `userToggleMinimap()`.
-//
-//    3. CROSS-WINDOW PROPAGATION via `.minimapVisibilityDidChange`, mirroring
-//       the `themeDidChange` broadcast pattern. The observer applies only
-//       (never re-persists, never re-posts) so two windows cannot ping-pong.
+//  A change of the visibility by the user is saved and goes to every other window
+//  (`userToggleMinimap`). Distraction-free mode hides the minimap for a while and
+//  brings it back: that is `toggleMinimap`, which saves nothing. A window that hears
+//  of a change only applies it, so two windows never answer each other.
 //
 
 import Cocoa
@@ -54,35 +29,37 @@ extension ContentContainerViewController {
         SettingsStore.shared.current.minimapVisible ?? true
     }
 
-    // MARK: - Constraint capture
+    // MARK: - What they show
 
-    /// Grabs the width constraints of the *live* minimaps so they can be
-    /// collapsed to zero.
-    ///
-    /// Necessary because `setupConstraints()` creates
-    /// `editorMinimap.widthAnchor.constraint(...)` inline and anonymously —
-    /// nothing retained it, so there was no handle to collapse. Rather than
-    /// growing the frozen main file with a stored property, the constraint
-    /// is looked up from the view's own constraint list on demand each call
-    /// (the list is tiny; the lookup is cheap).
-    ///
-    /// `splitSourceMinimap` is included because side-by-side mode installs a
-    /// second minimap; users perceive "the minimap" as one thing, so hiding
-    /// must collapse both.
-    private func minimapWidthConstraints() -> [NSLayoutConstraint] {
-        var found: [NSLayoutConstraint] = []
-        for minimap in [editorMinimap, splitSourceMinimapForVisibility].compactMap({ $0 }) {
-            // The width constraint lives on the *superview* (it was activated
-            // there), so search both the minimap's own list and its parent's.
-            let candidates = minimap.constraints + (minimap.superview?.constraints ?? [])
-            for c in candidates where c.firstAttribute == .width
-                && c.firstItem as? NSView === minimap
-                && c.secondItem == nil {
-                found.append(c)
-            }
-        }
-        return found
+    /// The right strip belongs to the pane on show; in split view to the preview,
+    /// and the strip beside the source pane to the source.
+    func wireMinimaps() {
+        let source = sourceViewController?.minimapSource, preview = previewViewController?.minimapSource
+        let showsSource = isShowingSource && !isSplitView
+        editorMinimap?.source = showsSource ? source : preview
+        splitSourceMinimapForVisibility?.source = source
+        refreshMinimaps()
     }
+
+    func refreshMinimaps() {
+        editorMinimap?.refresh()
+        splitSourceMinimapForVisibility?.refresh()
+    }
+
+    func applyThemeToMinimaps() {
+        let background = ThemeManager.shared.currentTheme.backgroundColor
+        editorMinimap?.applyTheme(background: background)
+        splitSourceMinimapForVisibility?.applyTheme(background: background)
+    }
+
+    /// The search hits of a pane and their colour. Nil for the pane that is not searched.
+    func findMarks(inSource: Bool) -> (ranges: [NSRange], color: NSColor)? {
+        guard inSource == isShowingSource, !findMatches.isEmpty else { return nil }
+        return (findMatches, Self.findMatchColor)
+    }
+
+    /// Of a search hit, in the text and in the minimap.
+    static var findMatchColor: NSColor { ThemeManager.shared.currentTheme.selectionBackgroundColor.withAlphaComponent(0.4) }
 
     // MARK: - Authoritative setter
 
@@ -128,31 +105,7 @@ extension ContentContainerViewController {
     /// every caller (user toggle, observer, restore, distraction-free) shares
     /// one implementation of "what hidden looks like".
     ///
-    /// **Instant, not animated (perf fix 2026-09-16).** This used to run
-    /// inside a 200 ms `NSAnimationContext` group, which editorio-perf
-    /// measured at ~545–585 ms perceived per toggle
-    /// against
-    /// a prime-directive target of instant. Animating was not merely 200 ms of
-    /// waiting, it was actively expensive: `EditorMinimapView.renderContent()`
-    /// keys its bitmap cache on `widthPt` (EditorMinimapView.swift:452), so
-    /// every interpolated width is a cache MISS — each animation frame forced a
-    /// fresh O(document) character scan plus a `CGContext` bitmap allocation,
-    /// roughly a dozen times per toggle, all on the main thread. A width tween
-    /// is therefore the one animation this view cannot afford. Flipping the
-    /// constant once and laying out immediately renders exactly one bitmap, at
-    /// the final width, and matches Sublime's instant hide.
-    ///
-    /// No parameter controls this: an `animated:` flag would only invite a
-    /// caller to re-enable the expensive path. The other chrome toggles are
-    /// unaffected — the sidebar (⌘B) keeps its 0.18 s slide because its
-    /// content is a plain `NSOutlineView` that AppKit re-lays-out cheaply,
-    /// with no per-width bitmap to rebuild.
-    ///
-    /// The large-file tier is NOT consulted here on purpose: `isShowingMinimap`
-    /// is the authoritative user gate and the tier check in
-    /// `toggleSourceView`'s animation block is an *additional* suppressor
-    /// (the tier logic is the most regression-prone code in
-    /// the app and is left exactly as it was).
+    /// At once, as in Sublime Text: each step of an animation would wrap the text anew.
     /// The minimap stands in for the vertical scroller: every pane shows one
     /// of the two, never both and never neither (Lovre, 2026-11-30). All four
     /// scroll views follow the flag, hidden panes included, so ⌘U, split view
@@ -171,29 +124,10 @@ extension ContentContainerViewController {
 
         syncScrollersWithMinimap()
 
-        for c in minimapWidthConstraints() {
-            c.constant = SplitMinimapWiring.width(visible: visible)
-        }
-        editorMinimap?.isHidden = !visible
-        splitSourceMinimapForVisibility?.isHidden = !visible
-        // Legacy dead minimap kept in sync so any residual reader
-        // (e.g. FindReplaceTests' fallback) sees a coherent state.
-        minimapView?.isHidden = !visible
+        editorMinimap?.isShown = visible
+        splitSourceMinimapForVisibility?.isShown = visible
         view.layoutSubtreeIfNeeded()
-
-        // Repopulate after reveal: while hidden the minimap receives no
-        // content pushes, so it would otherwise paint empty. Runs after the
-        // layout pass above so the push lands at the final width — one
-        // render, not one per animation frame.
-        if visible, isShowingSource {
-            sourceViewController?.updateMinimapContent()
-        }
-    }
-
-    /// Shows a memory-mapped file in both minimaps.
-    func setMinimapContent(of file: MemoryMappedTextFile) {
-        editorMinimap?.setContent(of: file)
-        splitSourceMinimapForVisibility?.setContent(of: file)
+        refreshMinimaps()
     }
 
     // MARK: - Restore + cross-window observation

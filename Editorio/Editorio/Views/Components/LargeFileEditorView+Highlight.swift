@@ -144,7 +144,5 @@ extension LargeFileEditorView {
         }
         editorView.redisplayLaidOutText()
         scrollGeometry?.revalidate()
-        // Notify that highlighting completed — minimap can update.
-        onHighlightComplete?()
     }
 }

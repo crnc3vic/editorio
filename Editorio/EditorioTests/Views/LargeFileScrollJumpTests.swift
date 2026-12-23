@@ -280,9 +280,7 @@ final class LargeFileScrollJumpTests: XCTestCase {
     }
 
     /// T8 — right after opening, before any scroll, a click on the minimap of
-    /// a window that is not key scrolls the large file. Two causes: the
-    /// minimap's viewport share was sent before the height model existed (≈ 1,
-    /// so it took the document as fitting and ignored clicks), and it did not
+    /// a window that is not key scrolls the large file. It did not
     /// accept the first mouse in a background window.
     @MainActor
     func test_T8_minimapClick_inBackgroundWindow_scrolls() throws {
@@ -321,8 +319,9 @@ final class LargeFileScrollJumpTests: XCTestCase {
         win.sendEvent(event(.leftMouseDown))
         win.sendEvent(event(.leftMouseUp))
         settle(0.5)
-        let fraction = editor.editorScrollView.contentView.bounds.minY / max(1, editor.editorView.frame.height)
-        XCTAssertEqual(fraction, 0.5, accuracy: 0.05, "a click mid-minimap must scroll to the middle")
+        XCTAssertGreaterThan(editor.editorScrollView.contentView.bounds.minY, 0)
+        let shown = try XCTUnwrap(minimap.geometry), row = minimap.bounds.midY / MinimapGeometry.rowHeight * shown.lineHeight
+        XCTAssertEqual(shown.viewportTop + shown.viewportHeight / 2, row, accuracy: 2 * shown.lineHeight, "the clicked row is in the middle")
     }
 
     /// T9 — ⌘↓ and End in a large Preview (EditorTextView, read-only) show the
