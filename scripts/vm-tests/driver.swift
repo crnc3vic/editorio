@@ -428,7 +428,7 @@ func pasteboard(_ request: JSON) throws -> JSON {
     let limit = Int(try number(request, "max", 200_000))
     func text(_ type: NSPasteboard.PasteboardType) -> Any { board.string(forType: type).map { String($0.prefix(limit)) } ?? NSNull() }
     return ["change": board.changeCount, "types": (board.types ?? []).map(\.rawValue), "text": text(.string), "html": text(.html),
-            "length": board.string(forType: .string)?.utf16.count ?? 0, "rtf": board.data(forType: .rtf)?.count ?? 0]
+            "length": board.string(forType: .string)?.utf16.count ?? 0, "rtf": board.data(forType: .rtf).map { String(decoding: $0.prefix(limit), as: UTF8.self) } ?? NSNull()]
 }
 
 func inputSource(_ request: JSON) throws -> JSON {

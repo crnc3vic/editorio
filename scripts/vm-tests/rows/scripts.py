@@ -1,5 +1,6 @@
 """Every script a user may write in: input, the caret, selection and delete."""
 
+import time
 import unicodedata
 
 from kit import Skip, check, units, wait
@@ -132,6 +133,9 @@ def input_method(app, ident):
     state = app.vm.ask("input", select=ident)
     if not state.get("ok") or state["current"] != ident:
         raise Skip(f"the VM has no input source {ident}")
+    program = "JapaneseIM" if "Kotoeri" in ident else "SCIM"  # the first keys are lost while it starts
+    wait("the input method runs", lambda: app.vm.shell(f"pgrep -f {program} || true").strip(), 20)
+    time.sleep(0.5)
 
 
 @row("scripts", "The Japanese input method writes 日本語 in the source")

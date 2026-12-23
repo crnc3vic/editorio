@@ -1,6 +1,7 @@
 """Copy to other apps, export and print."""
 
 import re
+import time
 
 from kit import check, settle, wait
 from . import each, row
@@ -14,9 +15,9 @@ def copy_rich(app):
     app.click(app.open_preview("note.md"))
     app.key("cmd+a")
     board = app.copied()
-    html = app.vm.shell("pbpaste -Prefer rtf | textutil -stdin -convert html -stdout")
-    for part in ("<b>", "<i>", 'href="https://example.com/"', "<li", "<td"):
-        check(part in html, f"{part} is not in the copied rich text")
+    rich = board["rtf"] or ""
+    for name, mark in (("bold", r"\\b\b"), ("slanted", r"\\i\b"), ("the link", r"HYPERLINK \"https://example.com/"), ("the table", r"\\trowd")):
+        check(re.search(mark, rich), f"{name} is not in the copied rich text")
     check("some bold and slanted link" in board["text"], f"the copied text is {board['text'][:80]!r}")
 
 
@@ -78,7 +79,7 @@ def export_html(app):
 
 def pdf(app, name):
     app.key("cmd+shift+e")
-    app.get("AXSheet", limit=30)
+    app.get("AXSheet", limit=90)
     if app.has("AXButton", "Export Without Images"):
         app.press("Export Without Images")
         wait("the save panel", lambda: app.has("AXSheet", "save-panel"), 20)
@@ -104,6 +105,15 @@ def export_pdf_scripts(app):
     for words in ("你好世界", "end"):
         check(words in text, f"{words!r} is not in the PDF: {text[:100]!r}")
     check(re.search("[\u0590-\u05ff]{3}", text) and re.search("[\u0600-\u06ff\ufb50-\ufeff]{3}", text), f"Hebrew or Arabic is missing: {text[:100]!r}")
+
+
+@row("export", "Export as PDF… shows its panel within 10 s in the 2 MB file")
+def export_pdf_wait(app):
+    app.open_preview("01-mixed-2MB.md")
+    begin = time.time()
+    app.key("cmd+shift+e")
+    app.get("AXSheet", limit=90)
+    check(time.time() - begin < 10, f"it took {time.time() - begin:.0f} s, and the app did not answer in that time")
 
 
 @row("export", "A PDF of the 2 MB file holds its last section")
@@ -139,6 +149,7 @@ def print_panel(app):
 def save_as_format(app, ending, title):
     app.note("alpha\n")
     app.key("cmd+shift+s")
+    settle(lambda: app.get("AXPopUpButton", re.compile("Markdown")).frame)  # the panel slides in
     app.click(app.get("AXPopUpButton", re.compile("Markdown")))
     item = wait("the format", lambda: next((node for node in app.look() if node.role == "AXMenuItem" and title in node.text), None), 10)
     app.vm.ask("action", id=item["id"], name="AXPress")
