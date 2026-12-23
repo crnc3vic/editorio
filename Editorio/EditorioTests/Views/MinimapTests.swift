@@ -144,14 +144,17 @@ final class MinimapTests: XCTestCase {
 
     /// AppKit's layout never ends when the bars of the quotes need more width than there is.
     func test_deepQuotes_haveRows() {
-        let text = NSMutableAttributedString(string: "deep\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])
-        for _ in 0..<60 {
-            let level = NSMutableAttributedString(string: "level\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])
-            level.append(text)
-            text.setAttributedString(QuoteBar.applied(to: level, color: .gray))
-        }
-        for width: CGFloat in [572, 200, 30] {
-            let done = expectation(description: "the rows at \(width)")
+        for (width, margin): (CGFloat, CGFloat) in [(572, 0), (200, 0), (30, 0), (572, 24), (200, 24)] {
+            let text = NSMutableAttributedString(string: "deep\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])
+            for _ in 0..<60 {
+                let level = NSMutableAttributedString(string: "level\n", attributes: [.font: NSFont.systemFont(ofSize: 13)])
+                level.append(text)
+                text.setAttributedString(QuoteBar.applied(to: level, color: .gray))
+                // A quote in a list has a margin.
+                (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.first?
+                    .setWidth(margin, type: .absoluteValueType, for: .margin, edge: .minX)
+            }
+            let done = expectation(description: "the rows at \(width), margin \(margin)")
             DispatchQueue.global().async {
                 XCTAssertGreaterThan(PreviewRows.build(text, width: width, padding: 5, usesTextKit2: false).rows.count, 60)
                 done.fulfill()

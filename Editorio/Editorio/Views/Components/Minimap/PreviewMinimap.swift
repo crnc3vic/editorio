@@ -81,8 +81,8 @@ final class PreviewMinimap: MinimapSource {
         let padding = container.lineFragmentPadding, width = container.size.width - 2 * padding
         guard width > 0, width < 100_000 else { return rows }
         let key = LayoutKey(content: ObjectIdentifier(shown), width: width, zoom: controller.zoomLevel)
-        guard key != layoutKey, let storage = textView.textStorage else { return rows }
         if wanted?.key != key { wanted = (key, CACurrentMediaTime()) }
+        guard key != layoutKey, let storage = textView.textStorage else { return rows }
         guard !isBuilding, isSettled(key) else { return rows }  // one at a time: each lays out the whole text
         isBuilding = true
         buildCount += 1

@@ -136,6 +136,23 @@ final class MappedFileMinimapTests: XCTestCase {
         }
     }
 
+    /// The move to the start of the file has a second step a second later.
+    func test_pressAfterAMoveToTheStart_stays() throws {
+        let (minimap, source) = try openFile()
+        source.scrollMappedFile(toLine: 600_000)
+        XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 600_000 }, "precondition")
+        source.largeFileEditor?.editorView.moveToBeginningOfDocument(nil)
+        XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 0 }, "precondition: the start")
+        _ = minimap.canvas()
+        minimap.press(at: 500)
+        minimap.release()
+        XCTAssertTrue(wait { source.mappedScrollTarget == nil })
+        let line = topLine(source)
+        XCTAssertGreaterThan(line ?? 0, 100)
+        wait(1.5) { false }
+        XCTAssertEqual(topLine(source), line)
+    }
+
     func test_drag_toTheEnds() throws {
         let (minimap, source) = try openFile()
         minimap.press(at: 5)

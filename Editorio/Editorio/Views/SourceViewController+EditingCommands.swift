@@ -258,10 +258,11 @@ extension SourceViewController {
         // The jump lands while the new window's geometry is still settling
         // (the view stopped ~8 K lines short of the end, or scrolled sideways);
         // once settled, the text view's own move to that edge is exact.
-        let document = windowedDocument
+        let (document, drags) = (windowedDocument, mappedDrags)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self, weak editor] in
             guard let self = self, let editor = editor, self.largeFileEditor === editor,
-                  self.windowedDocument === document, let window = self.windowedLoadedRange,
+                  self.windowedDocument === document, self.mappedDrags == drags,  // the reader took the minimap after this jump
+                  let window = self.windowedLoadedRange,
                   end ? window.upperBound >= mmap.lineCount : window.lowerBound == 0,
                   self.largeFileCaretLineColumn(editor.editorView.selectedRange().location).line == line else { return }
             if end { editor.editorView.moveToEndOfDocument(nil) } else { editor.editorView.moveToBeginningOfDocument(nil) }

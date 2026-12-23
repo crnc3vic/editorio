@@ -96,7 +96,9 @@ struct PreviewRows {
             guard let style = value as? NSParagraphStyle, style.textBlocks.count > 1 else { return }
             var room = width - 40
             let kept = style.textBlocks.prefix { block in
-                if !(block is NSTextTableBlock) { room -= block.width(for: .border, edge: .minX) + block.width(for: .padding, edge: .minX) }
+                if !(block is NSTextTableBlock) {
+                    room -= [.margin, .border, .padding].map { block.width(for: $0, edge: .minX) }.reduce(0, +)
+                }
                 return room > 0
             }
             guard kept.count < style.textBlocks.count, let narrow = style.mutableCopy() as? NSMutableParagraphStyle else { return }
