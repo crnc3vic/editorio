@@ -41,7 +41,7 @@ of the screen at the end of each row in `pictures/`.
 | `--files FOLDER` | other test files; the folder needs a `manifest.json` like the one in `test-files/` |
 | `--keep` | leaves the VM running, and prints its name |
 | `--vm NAME` | runs in a VM that `--keep` left; without `--app` it uses the app that is there |
-| `--no-pictures` | takes no picture of the screen: rows that look at pixels or read words in a picture are skipped |
+| `--no-pictures` | takes no picture of the screen: rows that look at pixels are skipped, and the rows for files check only the text and the saved bytes |
 | `--out FOLDER` | another place for the results |
 | `VM_TEST_IMAGE` | the image, instead of `--image` |
 

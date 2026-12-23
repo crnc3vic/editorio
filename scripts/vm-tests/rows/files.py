@@ -93,7 +93,8 @@ def source(app, item):
     else:
         same(plain(area.read()), content(app, item))
     if area.read(0, 200).strip():
-        wait("text on the screen", lambda: area.ink() > 0, 10)
+        if app.vm.pictures:
+            wait("text on the screen", lambda: area.ink() > 0, 10)
 
 
 def preview(app, item):
@@ -104,7 +105,8 @@ def preview(app, item):
         app.gone("AXBusyIndicator", limit=10)
     else:
         area = app.preview(30)
-        wait("text on the screen", lambda: area.ink() > 0, 10)
+        if app.vm.pictures:
+            wait("text on the screen", lambda: area.ink() > 0, 10)
         if item["opens"] == "text" and item["path"].startswith(("writing-systems", "encodings", "real-life")):
             shown, text = straight(plain(area.read())), straight(text)
             lines = [line for line in text.split("\n") if not re.search(r"[<>()\[\]`*_|&\\:~={}#$-]", line)]
