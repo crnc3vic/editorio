@@ -18,7 +18,8 @@ struct DiskStamp: Equatable {
     let size: Int
 
     init?(of url: URL) {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+        // The attributes of a symbolic link are those of the link, not of the file behind it.
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
               let modified = attributes[.modificationDate] as? Date else { return nil }
         self.modified = modified
         size = attributes[.size] as? Int ?? 0
@@ -71,8 +72,18 @@ extension MarkdownDocument {
         defer { isPerformingInternalSave = false }
         try data.write(to: url, options: .atomic)
         lastKnownDiskStamp = DiskStamp(of: url)
+        isMissingOnDisk = false
         // Every save comes through here. AppKit may still have to put the file in its place.
         DispatchQueue.main.async { [weak self] in NotificationCenter.default.post(name: .documentDidSave, object: self) }
+    }
+
+    /// NSDocument refuses to save a file that was deleted. The text is still here, so it is written again.
+    override func save(withDelegate delegate: Any?, didSave didSaveSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        guard let url = fileURL, let fileType, isFileGone,
+              FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path) else {
+            return super.save(withDelegate: delegate, didSave: didSaveSelector, contextInfo: contextInfo)
+        }
+        save(to: url, ofType: fileType, for: .saveOperation, delegate: delegate, didSave: didSaveSelector, contextInfo: contextInfo)
     }
 
     /// Looks at the file and brings the document in line with it. Cheap when nothing changed.
@@ -170,6 +181,11 @@ extension MarkdownDocument {
         remember(stamp)
         updateChangeCount(.changeCleared)
         AutosaveManager.shared.recordSavedState(self)
+    }
+
+    /// Another app is about to delete the file, or to replace it: `fileWatcher` waits and tells.
+    override func accommodatePresentedItemDeletion(completionHandler: @escaping @Sendable ((any Error)?) -> Void) {
+        completionHandler(nil)
     }
 
     // MARK: Windows

@@ -1861,15 +1861,6 @@ extension MarkdownDocument {
         }
     }
     
-    /// Called when the file is about to be deleted. We must call the
-    /// completion handler to allow the deletion to proceed.
-    override func accommodatePresentedItemDeletion(completionHandler: @escaping @Sendable ((any Error)?) -> Void) {
-        // Allow the deletion to proceed immediately.
-        completionHandler(nil)
-        
-        // The file may be replaced rather than deleted; `fileWatcher` waits and tells.
-    }
-    
     // MARK: - Registration Lifecycle
     
     /// Registers this document as a file presenter. Called after
