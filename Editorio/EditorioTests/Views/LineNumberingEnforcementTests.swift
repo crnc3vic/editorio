@@ -191,8 +191,6 @@ final class LineNumberingEnforcementTests: XCTestCase {
             "Editorio/Editorio/Core/Storage/MemoryMappedTextFile.swift",
             // Read-only proxy onto the Rust core's own line index.
             "Editorio/Editorio/Core/Storage/RustCoreAdapter.swift",
-            // Immutable geometry snapshot handed to the minimap renderer.
-            "Editorio/Editorio/Views/Components/MinimapGeometry.swift",
             // The large-file editor's ruler, derived from its own newline
             // table (the large-file editor does not use `LineIndex`).
             "Editorio/Editorio/Views/Components/EditorLineNumberRuler.swift",
@@ -349,6 +347,9 @@ final class LineNumberingEnforcementTests: XCTestCase {
             "Editorio/Editorio/Views/Components/EditorLineNumberRuler.swift",
             "Editorio/Editorio/Views/Components/StableScrollGeometry.swift",
             "Editorio/Editorio/Views/Components/SplitAnchorScroll.swift",
+            // The minimap: the text at the top of the viewport, and the rows of the preview's own copy.
+            "Editorio/Editorio/Views/Components/Minimap/MinimapTopLine.swift",
+            "Editorio/Editorio/Views/Components/Minimap/PreviewRows.swift",
         ]
 
         var violations: [(file: String, line: Int, snippet: String)] = []

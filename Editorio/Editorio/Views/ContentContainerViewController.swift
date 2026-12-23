@@ -60,10 +60,9 @@ class ContentContainerViewController: NSViewController {
     
     /// Delegate to notify of content changes.
     weak var delegate: ContentContainerDelegate?
-    private(set) var minimapView: MinimapView?
     private(set) var statusBar: StatusBarView?
 
-    /// The UNIFIED minimap (replaces the old MinimapView for all documents).
+    /// The minimap at the right edge.
     private(set) var editorMinimap: EditorMinimapView?
 
     /// Persistent in-window tab bar.
@@ -110,7 +109,6 @@ class ContentContainerViewController: NSViewController {
     private(set) var splitFraction: CGFloat = SplitViewPreferences.defaultFraction
     
     private var mainContentView: NSView?
-    private var minimapWidthConstraint: NSLayoutConstraint?
     private(set) var sidebarHostView: NSView?
     private var sidebarWidthConstraint: NSLayoutConstraint?
     /// Last user-set sidebar width (persisted via settings.json).
@@ -220,7 +218,6 @@ class ContentContainerViewController: NSViewController {
     
     // MARK: - Constants
     
-    private let minimapWidth: CGFloat = 120
     private let statusBarHeight: CGFloat = 22
     private let animationDuration: TimeInterval = 0.2
 
@@ -379,11 +376,6 @@ class ContentContainerViewController: NSViewController {
         source.view.isHidden = true
         contentView.addSubview(source.view)
         
-        // Old MinimapView is DEAD — not added to view hierarchy at all.
-        // All references to minimapView will be nil and no-op.
-        // The unified EditorMinimapView below replaces it completely.
-
-        // NEW unified minimap — opaque, dedicated space at right edge.
         let em = EditorMinimapView(frame: .zero)
         em.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(em)
@@ -455,14 +447,12 @@ class ContentContainerViewController: NSViewController {
             sidebar.view.bottomAnchor.constraint(equalTo: sidebarHost.bottomAnchor),
         ])
         
-        // Old minimap constraints — collapsed to zero (permanently hidden).
-        // EditorMinimapView constraints — dedicated space at right edge.
         guard let editorMinimapView = editorMinimap else { return }
         NSLayoutConstraint.activate([
             editorMinimapView.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             editorMinimapView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             editorMinimapView.bottomAnchor.constraint(equalTo: bar.topAnchor),
-            editorMinimapView.widthAnchor.constraint(equalToConstant: EditorMinimapView.minimapWidth),
+            editorMinimapView.widthConstraint,
         ])
 
         // Main content constraints — trailing anchored to new minimap's leading.
@@ -629,12 +619,7 @@ class ContentContainerViewController: NSViewController {
             // Tab bar's segmented control reflects active-tab state — no
             // separate ViewModeToggle exists in the editor area anymore.
             
-            // Wire minimap to source view for non-markdown files
-            wireMinimapToActiveView()
-            
-            // Show minimap if user preference says so
-            minimapView?.isHidden = !isShowingMinimap
-            minimapWidthConstraint?.constant = isShowingMinimap ? minimapWidth : 0
+            wireMinimaps()
             syncScrollersWithMinimap()
             
             view.layoutSubtreeIfNeeded()
@@ -657,29 +642,17 @@ class ContentContainerViewController: NSViewController {
         let supportsPreview = kind.supportsPreview && !sizeForcesSourceOnly
 
         if supportsPreview {
-            // Markdown mode: show preview, wire minimap to it
+            // Markdown mode: show preview
             previewViewController?.view.isHidden = false
             sourceViewController?.view.isHidden = true
             isShowingSource = false
-
-            // Wire minimap to preview
-            wireMinimapToActiveView()
-
-            if isShowingMinimap {
-                minimapView?.isHidden = false
-                minimapWidthConstraint?.constant = minimapWidth
-            }
         } else {
             // Code/plain text/untitled OR oversized markdown: source-only mode
             previewViewController?.view.isHidden = true
             sourceViewController?.view.isHidden = false
             isShowingSource = true
-
-            wireMinimapToActiveView()
-
-            minimapView?.isHidden = !isShowingMinimap
-            minimapWidthConstraint?.constant = isShowingMinimap ? minimapWidth : 0
         }
+        wireMinimaps()
         syncScrollersWithMinimap()
 
         // Reset content hash to force content refresh
@@ -714,11 +687,6 @@ class ContentContainerViewController: NSViewController {
         // has been un-hidden and laid out before we set content.
         DispatchQueue.main.async { [weak self] in
             self?.sourceViewController?.displayContent(text)
-            
-            // Update minimap from source view after layout settles
-            DispatchQueue.main.async { [weak self] in
-                self?.sourceViewController?.updateMinimapContent()
-            }
         }
     }
     
@@ -732,6 +700,7 @@ class ContentContainerViewController: NSViewController {
     /// `NSLayoutManager.replaceTextStorage(_:)`. The text view itself
     /// is reused.
     func applyDocument(_ document: MarkdownDocument?) {
+        sourceViewController?.rememberPlace(leavingFor: document)
         // **D-043 follow-up (2026-08-24).** Every tab switch and every tier
         // change funnels through here, and until now none of them invalidated
         // an in-flight find scan — `findTargetGeneration`'s contract claimed
@@ -962,28 +931,8 @@ class ContentContainerViewController: NSViewController {
             hideSourceLoadingOverlay()
         }
 
-        // Push content to the unified minimap. A memory-mapped file is
-        // read from disk, a few lines at a time.
-        // **Order matters:** apply the theme BEFORE setting content
-        // so the first bitmap pass already uses the per-line-class
-        // palette (`heading`, `code`, etc.). Setting content first
-        // produced a flat-grey first frame followed by a coloured
-        // re-render once `applyTheme` invalidated the cache; the
-        // re-render usually beat the screen out within a frame, but
-        // on a slow tab swap the user could see the grey frame.
-        // Hoisted: this used to read `ThemeManager.shared.currentTheme` four
-        // times to build the same two-argument payload twice. One read, one
-        // payload — both minimaps are now provably themed identically.
-        let theme = ThemeManager.shared.currentTheme
-        editorMinimap?.applyTheme(background: theme.backgroundColor, textColor: theme.textColor)
-        splitSourceMinimap?.applyTheme(background: theme.backgroundColor, textColor: theme.textColor)
-        if let file = document.memoryMappedFile {
-            setMinimapContent(of: file)
-        } else {
-            setMinimapContent(document.markdownContent)
-        }
-        // Wire scroll from minimap drag → active editor scroll.
-        wireEditorMinimapScroll()
+        applyThemeToMinimaps()
+        wireMinimaps()
 
         // For oversized Markdown, silently force source-only mode —
         // no banner, no notification. Just skip every parse/render
@@ -1047,16 +996,6 @@ class ContentContainerViewController: NSViewController {
             DispatchQueue.main.async { [weak self] in
                 self?.splitPaneBackendDidChange()
             }
-        }
-
-        // Push the active editor's *current* viewport fractions into
-        // the unified minimap so the indicator is correct on frame 1
-        // of the new tab — without this it would stay where the
-        // previous tab left it until the next scroll event. The push is deferred
-        // to the next runloop tick so the editor visibility / layout
-        // applied above has settled before we read `visibleRect`.
-        DispatchQueue.main.async { [weak self] in
-            self?.pushCurrentViewportToEditorMinimap()
         }
 
         // **Typing-focus fix (2026-05-21):** Make the editor's text
@@ -1158,17 +1097,6 @@ class ContentContainerViewController: NSViewController {
         window.makeFirstResponder(target)
     }
 
-    /// Reads the active editor's current scroll position and pushes
-    /// it to the unified `EditorMinimapView`. Routed by the same
-    /// source/preview branching as `wireEditorMinimapScroll()`.
-    private func pushCurrentViewportToEditorMinimap() {
-        if isShowingSource {
-            sourceViewController?.pushCurrentViewportToContainerMinimap()
-        } else {
-            previewViewController?.pushCurrentViewportToContainerMinimap()
-        }
-    }
-
     // MARK: - Exclusive-toggle scroll carry (UX-06b)
 
     // Read and write halves live in `ExclusiveToggleScroll` (§6 ratchet).
@@ -1177,7 +1105,6 @@ class ContentContainerViewController: NSViewController {
     private func applyCarriedScrollAnchor(_ anchor: ExclusiveToggleScroll.Anchor) {
         ExclusiveToggleScroll.apply(anchor, source: sourceViewController,
                                     preview: previewViewController, anchors: toggleScrollAnchors)
-        pushCurrentViewportToEditorMinimap()
     }
 
     /// Give the preview pane's text view first responder so keyboard scrolling
@@ -1367,9 +1294,9 @@ class ContentContainerViewController: NSViewController {
             splitSourceMinimap = m
             return m
         }()
-        SplitMinimapWiring.configureSourceMinimap(sourceMinimap, source: source,
-                                                  fallbackContent: currentRawMarkdown,
-                                                  visible: isShowingMinimap)
+        sourceMinimap.isShown = isShowingMinimap
+        sourceMinimap.applyTheme(background: ThemeManager.shared.currentTheme.backgroundColor)
+        wireMinimaps()
 
         // Build constraints: source on left, source-minimap, divider,
         // preview on right. Source's width is multiplied by the
@@ -1387,17 +1314,11 @@ class ContentContainerViewController: NSViewController {
             source.view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             source.view.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             widthConstraint,
-            // Source-pane minimap immediately right of source. Width is
-            // gated on `isShowingMinimap`: a hidden preference must not be
-            // resurrected by *entering* split (defect, ui-tester 2026-09-16,
-            // 3/3 — this constraint was unconditionally `minimapWidth`, so
-            // ⌘\ drew a 100 pt strip while the pref stayed `false`).
-            // `SplitMinimapWiring.width(visible:)` is the single source of
-            // truth shared with `applyMinimapVisibility`.
+            // Its minimap immediately right of it.
             sourceMinimap.topAnchor.constraint(equalTo: contentView.topAnchor),
             sourceMinimap.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             sourceMinimap.leadingAnchor.constraint(equalTo: source.view.trailingAnchor),
-            sourceMinimap.widthAnchor.constraint(equalToConstant: SplitMinimapWiring.width(visible: isShowingMinimap)),
+            sourceMinimap.widthConstraint,
             // Divider between source-minimap and preview.
             divider.topAnchor.constraint(equalTo: contentView.topAnchor),
             divider.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
@@ -1411,22 +1332,6 @@ class ContentContainerViewController: NSViewController {
         ]
         NSLayoutConstraint.activate(splitConstraints)
 
-        // **Issue 1 fix (2026-05-23):** While split is on, the
-        // right-edge `editorMinimap` becomes the **preview pane's**
-        // minimap exclusively — its drag scrolls the preview view,
-        // its viewport tracks preview scroll. The source pane's
-        // minimap (`splitSourceMinimap`) handles the source side.
-        // `wireEditorMinimapScroll` is called from `applyDocument`
-        // each time a document is activated and inspects
-        // `isShowingSource`; force the preview-only routing now so
-        // the binding is correct on the first frame of split mode.
-        rewireEditorMinimapForSplit()
-
-        // The minimap stays wired to whichever pane is "logically
-        // active" so its scroll-tracking still works. In split this
-        // matches the user's expectation: minimap reflects the side
-        // they were last interacting with.
-        wireMinimapToActiveView()
 
         view.layoutSubtreeIfNeeded()
 
@@ -1455,8 +1360,7 @@ class ContentContainerViewController: NSViewController {
 
     /// Create the source→preview scroll sync controller for the currently
     /// live preview scroll view. Picks the EditorTextView-backed preview when
-    /// it is the visible one, else the NSTextView path — the same
-    /// st/non-st fallback as `rewireEditorMinimapForSplit()`.
+    /// it is the visible one, else the NSTextView path.
     private func installSplitScrollSync() {
         splitScrollSync?.invalidate()
         splitScrollSync = nil
@@ -1511,12 +1415,8 @@ class ContentContainerViewController: NSViewController {
         splitScrollSync?.invalidate()
         splitScrollSync = nil
 
-        // **Issue 1 fix (2026-05-23):** Remove the source-pane
-        // minimap that was active during split. Detach
-        // `onScroll` so the closure doesn't keep `self` alive
-        // longer than necessary.
         if let m = splitSourceMinimap {
-            m.onScroll = nil
+            m.source = nil
             m.removeFromSuperview()
             splitSourceMinimap = nil
         }
@@ -1531,24 +1431,10 @@ class ContentContainerViewController: NSViewController {
         preview.view.isHidden = isShowingSource
         source.view.isHidden = !isShowingSource
 
-        // Re-attach the right-edge `editorMinimap` to the active
-        // pane (whichever just became visible). Without this it
-        // would still be wired to "preview only" from
-        // `rewireEditorMinimapForSplit()`.
-        wireEditorMinimapScroll()
+        wireMinimaps()
 
         view.layoutSubtreeIfNeeded()
         source.relayoutAfterUnhide()
-    }
-
-    /// Rewire `editorMinimap.onScroll` so a drag scrolls the **preview**
-    /// pane regardless of `isShowingSource`. Called from
-    /// `enterSplitLayout()` so the right-edge minimap acts as the
-    /// preview-pane minimap for the duration of split mode.
-    private func rewireEditorMinimapForSplit() {
-        guard let em = editorMinimap else { return }
-        // In split mode the right-edge minimap is dedicated to the preview pane only.
-        MinimapEditorAnchor.attach(em, source: { nil }, preview: { [weak self] in self?.previewViewController })
     }
 
     /// Adjust the split fraction by a pixel delta from the divider's
@@ -1752,26 +1638,15 @@ class ContentContainerViewController: NSViewController {
             }
         }
 
-        // Rewire minimap to the active view before animation
-        wireMinimapToActiveView()
-        
+        wireMinimaps()
+        syncScrollersWithMinimap()
+
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animationDuration
             context.allowsImplicitAnimation = true
             
             previewViewController?.view.isHidden = isShowingSource
             sourceViewController?.view.isHidden = !isShowingSource
-            
-            // Minimap: when LargeFileEditorView is active, it has its own
-            // embedded minimap — keep the old external one hidden.
-            let largeFileActive = sourceViewController?.isUsingLargeFileEditor == true
-            if isShowingMinimap && !largeFileActive {
-                minimapWidthConstraint?.constant = minimapWidth
-                minimapView?.isHidden = false
-            } else if largeFileActive {
-                minimapWidthConstraint?.constant = 0
-                minimapView?.isHidden = true
-            }
             
             view.layoutSubtreeIfNeeded()
         } completionHandler: { [weak self] in
@@ -1811,8 +1686,7 @@ class ContentContainerViewController: NSViewController {
             // runloop turn because the pane we are scrolling was populated by
             // `displayContent` during this same switch: its document view has
             // not been laid out yet, so `frame.height` is still stale and the
-            // fraction→offset math would clamp to 0. One extra tick is the same
-            // pattern the minimap push below already relies on.
+            // fraction→offset math would clamp to 0. Hence one more tick.
             if let anchor = carriedScrollAnchor {
                 DispatchQueue.main.async { self?.applyCarriedScrollAnchor(anchor) }
             }
@@ -1828,21 +1702,6 @@ class ContentContainerViewController: NSViewController {
             // counter at its previous value.
             if let bar = self?.findBar {
                 self?.applyFindQuery(bar.query, options: bar.options)
-            }
-
-            // Update minimap content after animation completes
-            if let self = self {
-                DispatchQueue.main.async {
-                    if toSource {
-                        if self.sourceViewController?.isUsingLargeFileEditor == true {
-                            self.sourceViewController?.pushMinimapForLargeFile()
-                        } else {
-                            self.sourceViewController?.updateMinimapContent()
-                        }
-                    } else {
-                        self.previewViewController?.pushContentToMinimapIfNeeded()
-                    }
-                }
             }
         }
     }
@@ -1860,7 +1719,6 @@ class ContentContainerViewController: NSViewController {
     /// broadcasts. The visibility mechanics themselves live there too.
     func toggleMinimap() {
         let shouldShow = !isShowingMinimap
-        if shouldShow { wireMinimapToActiveView() }
         setMinimapVisible(shouldShow, persist: false, broadcast: false)
     }
 
@@ -1873,79 +1731,6 @@ class ContentContainerViewController: NSViewController {
     /// Read access to the split-mode source minimap for the `+Minimap`
     /// extension, which must collapse both minimaps: users perceive one.
     var splitSourceMinimapForVisibility: EditorMinimapView? { splitSourceMinimap }
-    
-    // MARK: - Minimap Wiring
-
-    /// Wires the unified EditorMinimapView to scroll the active editor.
-    private func wireEditorMinimapScroll() {
-        guard let em = editorMinimap else { return }
-        // Source mode scrolls through `SplitPane.scrollSource`, which routes a
-        // large file through `LargeFileEditorView.scrollToFraction(_:)` (2026-05-21
-        // minimap-drag fix), and tracks the editor's real lines.
-        MinimapEditorAnchor.attach(em,
-                                   source: { [weak self] in self?.isShowingSource == true ? self?.sourceViewController : nil },
-                                   preview: { [weak self] in self?.previewViewController })
-    }
-
-    /// Updates the unified EditorMinimapView with the current scroll position.
-    /// Called by source/preview view controllers when they scroll.
-    ///
-    /// **Issue 1 fix (2026-05-23):** While split view is active, source
-    /// and preview each own a separate minimap. The optional
-    /// `fromSource` flag tells the container which side originated
-    /// the call so the correct minimap's viewport indicator updates.
-    /// Default `false` keeps the legacy single-pane callers (preview)
-    /// working without modification.
-    func updateEditorMinimapViewport(scrollFraction: CGFloat,
-                                     viewportFraction: CGFloat,
-                                     fromSource: Bool = false) {
-        if isSplitView {
-            // Split: route to per-pane minimap. Source side updates
-            // `splitSourceMinimap`; preview side updates the right-
-            // edge `editorMinimap` (which is the preview minimap
-            // while split is active).
-            if fromSource {
-                splitSourceMinimap?.updateViewport(scrollFraction: scrollFraction,
-                                                   viewportFraction: viewportFraction)
-            } else {
-                editorMinimap?.updateViewport(scrollFraction: scrollFraction,
-                                               viewportFraction: viewportFraction)
-            }
-            return
-        }
-        editorMinimap?.updateViewport(scrollFraction: scrollFraction,
-                                       viewportFraction: viewportFraction)
-    }
-
-    /// Helper: push raw markdown content into both minimaps. In single
-    /// mode only `editorMinimap` exists; in split mode both
-    /// `editorMinimap` and `splitSourceMinimap` mirror the same
-    /// content (their viewport indicators differ; their backing text
-    /// is identical because both panes render the same document).
-    func setMinimapContent(_ text: String) {
-        editorMinimap?.setContent(text)
-        splitSourceMinimap?.setContent(text)
-    }
-    
-    /// Wires the OLD minimap delegate and view reference to the currently active view.
-    /// For preview mode (markdown): minimap ↔ previewViewController
-    /// For source mode (all file types): minimap ↔ sourceViewController
-    func wireMinimapToActiveView() {
-        guard let minimap = minimapView else { return }
-        
-        if documentKind.supportsPreview && !isShowingSource {
-            // Wire to preview (markdown preview mode)
-            minimap.delegate = previewViewController
-            previewViewController?.minimapView = minimap
-            sourceViewController?.minimapView = nil
-        } else {
-            // Wire to source view (for code/plain text files, or markdown in source mode)
-            minimap.delegate = sourceViewController
-            sourceViewController?.minimapView = minimap
-            previewViewController?.minimapView = nil
-        }
-        syncScrollersWithMinimap()
-    }
     
     // MARK: - Zoom
 
@@ -2004,17 +1789,7 @@ class ContentContainerViewController: NSViewController {
         // different attributed string colors) passes the change guard.
         contentHash = 0
         
-        // Re-apply theme to the minimap atomically so it picks up the new
-        // background/text colors without waiting for a tab switch.
-        let theme = ThemeManager.shared.currentTheme
-        editorMinimap?.applyTheme(
-            background: theme.backgroundColor,
-            textColor: theme.textColor
-        )
-        splitSourceMinimap?.applyTheme(
-            background: theme.backgroundColor,
-            textColor: theme.textColor
-        )
+        applyThemeToMinimaps()
     }
     
     // MARK: - Autosave Flash
@@ -2125,8 +1900,7 @@ class ContentContainerViewController: NSViewController {
         
         // §1.1 — find bar spans the editor pane content area: from
         // sidebar.trailing to the visible minimap's leading edge. The
-        // unified `EditorMinimapView` occupies a dedicated 100 pt strip
-        // at the right; the find bar must NOT overlay it (regression
+        // minimap has a strip of its own at the right; the find bar must NOT overlay it (regression
         // FindReplaceTests §1.1: `bar.maxX == minimap.leadingAnchor`).
         let leading = bar.leadingAnchor.constraint(equalTo: sidebarHost.trailingAnchor)
         let trailing: NSLayoutConstraint

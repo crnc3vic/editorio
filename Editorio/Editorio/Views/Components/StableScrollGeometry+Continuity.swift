@@ -17,6 +17,7 @@ extension StableScrollGeometry {
     /// A wheel or trackpad moved the clip. AppKit moves it too, to hold the text still while
     /// TextKit's estimates change: that is no step of the reader.
     func noteWheel() {
+        wheelTurns &+= 1
         wheelStep = (wheelStep ?? 0) + lastMove
         lastMove = 0
         gaveUpAtTop = false
@@ -31,7 +32,7 @@ extension StableScrollGeometry {
 
     /// Called after each layout pass. True when the text had left the reader and was put back.
     func keptPlace(clip: NSRect, hasText: Bool) -> Bool {
-        let step = wheelStep, last = readerPlace
+        let last = readerPlace, step = stepSincePlace(clip)
         forgetPlace()
         guard let modelHeight = paddedModelHeight, pendingTarget == nil, !wantsEnd, widthAnchor == nil else { return false }
         var actual = hasText ? modelYAtTop(of: clip) : nil
@@ -45,34 +46,58 @@ extension StableScrollGeometry {
         if !isFalseTop { gaveUpAtTop = false }
         // Something else moved the clip (an arrow key, a search hit, AppKit): the text there is right,
         // and no text there means that the move went past the end.
-        let isStill = last.map { abs($0.clipY - clip.minY) < 0.5 } ?? false
-        guard let before = last?.modelY, step != nil || isStill, !isRebuilding || actual == nil else {
+        guard let before = last?.modelY, let step, !isRebuilding || actual == nil else {
             guard let actual else { return isBelowTheEnd(clip) && scrollToDocumentEnd() }
             if isFalseTop {
                 guard !isPlacing, !gaveUpAtTop else { return false }  // a placement in progress looks for itself
-                putBack(0, at: 0, tolerance: 1.5 * clip.height)
+                putBack(0, at: 0, tolerance: Self.tolerance * clip.height)
                 return true
             }
             readerPlace = (actual, clip.minY, 0)
             return false
         }
         let owed = last?.owed ?? 0, bottom = modelHeight - clip.height
-        let expected = max(0, min(before + (step ?? 0), bottom))
+        let expected = max(0, min(before + step, bottom))
         // Less far than the wheel went is right too: a picture is one row in the model, however high.
         // Or TextKit still shows the text from before the step, and a later pass brings the rest.
-        let far = max(0, min(before + (step ?? 0) + owed, bottom))
-        let tolerance = 1.5 * clip.height
+        let far = max(0, min(before + step + owed, bottom))
+        let tolerance = Self.tolerance * clip.height
         let near = (min(before, expected, far) - tolerance)...(max(before, expected, far) + tolerance)
         if let actual, near.contains(actual), !isFalseTop {
-            let most = max(abs(step ?? 0), abs(owed))  // one step at most: the way over a picture does not add up
+            let most = max(abs(step), abs(owed))  // one step at most: the way over a picture does not add up
             readerPlace = (actual, clip.minY, max(-most, min(far - actual, most)))
             return false
         }
         Self.trace?("lost: at \(Int(actual ?? -1)), expected \(Int(expected))")
         if expected >= modelHeight - clip.height { return scrollToDocumentEnd() }
-        guard let target = offset(inRowAtY: expected) else { return false }
-        putBack(target, at: expected, tolerance: tolerance)
+        // At a false top the text on show is the reader's: it only has to come down from the edge.
+        let goal = isFalseTop ? actual.flatMap { near.contains($0) ? $0 : nil } ?? expected : expected
+        guard let target = offset(inRowAtY: goal) else { return false }
+        putBack(target, at: goal, tolerance: tolerance)
         return true
+    }
+
+    /// How far from the reader's place a text can be and still be theirs, in screens.
+    private static let tolerance: CGFloat = 1.5
+
+    /// How far the clip has moved from the reader's place. Without a wheel only a short way counts: AppKit
+    /// moves the clip a little to hold the text; nil for a longer one, which somebody asked for.
+    private func stepSincePlace(_ clip: NSRect) -> CGFloat? {
+        if let wheelStep { return wheelStep }
+        guard let last = readerPlace else { return nil }
+        let moved = clip.minY - last.clipY
+        return abs(moved) <= 2 * clip.height ? moved : nil
+    }
+
+    /// TextKit has just laid out a text that is far from the reader's, and the check after this pass
+    /// (`keptPlace`) will put theirs back. Who draws in between must not follow it.
+    func hasLeftTheReader(clip: NSRect) -> Bool {
+        guard let last = readerPlace, pendingTarget == nil, !wantsEnd, widthAnchor == nil, !isRebuilding,
+              let moved = stepSincePlace(clip),
+              let modelHeight = paddedModelHeight, let actual = modelYAtTop(of: clip) else { return false }
+        let limit = Self.tolerance * clip.height
+        let places = [last.modelY, last.modelY + moved, last.modelY + moved + last.owed].map { max(0, min($0, modelHeight - clip.height)) }
+        return actual < places.min()! - limit || actual > places.max()! + limit
     }
 
     private func isAtFalseTop(_ modelY: CGFloat?, _ clip: NSRect) -> Bool {
@@ -105,7 +130,7 @@ extension StableScrollGeometry {
             return
         }
         // No luck: keep the text that is there (another try at each pass would never end).
-        readerPlace = nil
+        (readerPlace, pendingTarget) = (nil, nil)
         let clip = scrollView.contentView.bounds, top = modelYAtTop(of: clip)
         gaveUpAtTop = isAtFalseTop(top, clip)
         if top == nil { scrollToDocumentEnd() }

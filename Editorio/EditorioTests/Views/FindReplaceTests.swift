@@ -350,13 +350,9 @@ final class EditorioFindBarLayoutTests: XCTestCase {
             container.view.layoutSubtreeIfNeeded()
 
             // exact equality with the editor
-            // pane's content-area edges. The unified `editorMinimap`
-            // replaced the legacy dead `minimapView`; we read the active
-            // minimap (preferring the unified one) so the assertion
-            // tracks whichever minimap is occupying the right strip.
+            // pane's content-area edges: the minimap has the right strip.
             let expectedMinX = container.sidebarHostView?.frame.maxX ?? 0
             let expectedMaxX = container.editorMinimap?.frame.minX
-                ?? container.minimapView?.frame.minX
                 ?? width
             XCTAssertEqual(
                 bar.frame.minX, expectedMinX, accuracy: 0.5,
@@ -484,7 +480,7 @@ final class EditorioFindBarLayoutTests: XCTestCase {
             )
         }
 
-        if let minimap = container.minimapView {
+        if let minimap = container.editorMinimap {
             let minimapInContainer = minimap.convert(minimap.bounds, to: container.view)
             XCTAssertFalse(
                 bar.frame.intersects(minimapInContainer),

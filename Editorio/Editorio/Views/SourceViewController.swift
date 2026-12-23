@@ -994,7 +994,9 @@ class SourceViewController: NSViewController {
 
     /// EditorTextView-based editor for large files. When active, replaces the
     /// standard NSTextView for rendering.
-    private(set) var largeFileEditor: LargeFileEditorView?
+    private(set) var largeFileEditor: LargeFileEditorView? { didSet { minimapSource.textDidReset() } }
+    /// This pane in the minimap.
+    private(set) lazy var minimapSource = SourceMinimap(self)
 
     /// Whether the EditorTextView large-file path is active.
     var isUsingLargeFileEditor: Bool { largeFileEditor != nil }
@@ -1082,23 +1084,12 @@ class SourceViewController: NSViewController {
     /// Delegate to notify of content changes.
     weak var delegate: SourceViewControllerDelegate?
     
-    /// Reference to the minimap view for pushing content/viewport updates.
-    weak var minimapView: MinimapView?
     
-    /// Throttle timer for scroll-to-minimap viewport updates.
-    private var scrollThrottleTimer: Timer?
-    private let scrollThrottleInterval: TimeInterval = 0.016  // ~60fps
     
     /// Debounce timer for viewport highlight to prevent thrashing during rapid scroll.
     private var viewportHighlightDebounceTimer: Timer?
     
-    /// Flag to track if we have pending scroll updates for the minimap.
-    private var hasPendingScrollUpdate = false
     
-    /// Debounce timer for minimap content updates during typing.
-    /// Prevents flickering caused by rapid cancel/re-render cycles.
-    private var minimapContentDebounceTimer: Timer?
-    private let minimapContentDebounceInterval: TimeInterval = 0.3
     
     /// Whether editing is currently being suppressed (e.g., during programmatic updates).
     private var isSuppressingEdits = false
@@ -1266,7 +1257,6 @@ class SourceViewController: NSViewController {
     }
     
     deinit {
-        minimapContentDebounceTimer?.invalidate()
         viewportHighlightDebounceTimer?.invalidate()
         NotificationCenter.default.removeObserver(self)
     }
@@ -1835,20 +1825,10 @@ class SourceViewController: NSViewController {
     /// `displayContent(_:)` calls (e.g. theme refresh) cannot
     /// short-circuit on a stale hash.
     func adoptDocument(_ document: MarkdownDocument?) {
-        // D-080: remember where the user was in the tab being left, so the
-        // round trip brings the caret and viewport back.
-        // The large-file editor owns its own text view; not covered here.
-        if let outgoing = activeDocument, outgoing !== document, !isUsingLargeFileEditor {
-            EditorViewStateStore.shared.save(
-                EditorViewState(selectedRange: textView.selectedRange(),
-                                scrollOrigin: scrollView.contentView.bounds.origin),
-                for: outgoing)
-        }
         // Detach prior document. (Weak ref will clear automatically
         // if the doc is gone; explicit nil-out makes the transition
         // easier to read in tests.)
         activeDocument = document
-        minimapContentDebounceTimer?.invalidate()  // it would show the previous tab's text
 
         guard let document = document, let layoutManager = textView.layoutManager else {
             return
@@ -1899,6 +1879,7 @@ class SourceViewController: NSViewController {
         // document). Per AppKit contract, after this call the text
         // view reads / writes against the new storage exclusively.
         layoutManager.replaceTextStorage(document.textStorage)
+        minimapSource.textDidReset()  // the swap posts no edit
         // Attach storage delegate for emoji conversion.
         document.textStorage.delegate = self
 
@@ -2022,7 +2003,6 @@ class SourceViewController: NSViewController {
             self.updateLineNumbers()
             CATransaction.commit()
             self.assertGutterAgreesWithDocumentLineCount()
-            self.updateMinimapContent()
         }
     }
 
@@ -2177,7 +2157,7 @@ class SourceViewController: NSViewController {
         // gutter renders the right number of rows below.
         lineIndex.rebuild(from: textView.string)
 
-        // Update line numbers and minimap (deferred to avoid interfering with text storage update).
+        // Update line numbers (deferred to avoid interfering with text storage update).
         // Atomic frame: gutter rebuild + reposition share one CATransaction
         // so a bulk paste / file load doesn't paint a frame where the
         // editor body and gutter disagree on line count.
@@ -2189,7 +2169,6 @@ class SourceViewController: NSViewController {
             self.updateLineNumbers()
             CATransaction.commit()
             self.assertGutterAgreesWithDocumentLineCount()
-            self.updateMinimapContent()
             // Large-file path: kick the viewport-async highlight so the
             // user sees colored text on the next tick over the visible
             // viewport. Subsequent scrolls reschedule it via
@@ -2264,26 +2243,6 @@ class SourceViewController: NSViewController {
             // Apply current font zoom.
             let scaledFont = EditorFontProvider.editorFont(size: baseFontSize * zoomLevel, weight: .regular)
             editor.setFont(scaledFont)
-
-            // Wire scroll changes to minimap viewport updates.
-            editor.onScrollChange = { [weak self] startFraction, heightFraction in
-                self?.minimapView?.updateViewport(start: startFraction, height: heightFraction)
-                // Also update the unified EditorMinimapView in the container.
-                if let container = self?.parent as? ContentContainerViewController {
-                    container.updateEditorMinimapViewport(scrollFraction: startFraction, viewportFraction: heightFraction, fromSource: true)
-                }
-            }
-
-            // Wire highlight completion to minimap content refresh.
-            // Only fires once (first highlight) to avoid repeated 2MB copies.
-            var hasUpdatedMinimap = false
-            editor.onHighlightComplete = { [weak self] in
-                guard !hasUpdatedMinimap else { return }
-                hasUpdatedMinimap = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    self?.updateMinimapContentForLargeFile()
-                }
-            }
 
             // No scroller while the minimap shows (it is the scroller); else one.
             editor.setScrollBarHidden((parent as? ContentContainerViewController)?.isShowingMinimap ?? true)
@@ -2379,14 +2338,6 @@ class SourceViewController: NSViewController {
             let scaledFont = EditorFontProvider.editorFont(size: baseFontSize * zoomLevel, weight: .regular)
             editor.setFont(scaledFont)
 
-            // Wire scroll changes to minimap viewport updates.
-            editor.onScrollChange = { [weak self] startFraction, heightFraction in
-                self?.minimapView?.updateViewport(start: startFraction, height: heightFraction)
-                if let container = self?.parent as? ContentContainerViewController {
-                    container.updateEditorMinimapViewport(scrollFraction: startFraction, viewportFraction: heightFraction, fromSource: true)
-                }
-            }
-
             // No scroller while the minimap shows (it is the scroller); else one.
             editor.setScrollBarHidden((parent as? ContentContainerViewController)?.isShowingMinimap ?? true)
         }
@@ -2412,11 +2363,9 @@ class SourceViewController: NSViewController {
         largeFileEditor.map { $0.setContent(content, document: document); windowDidLoad(in: $0) }  // D-087
 
         // Wire scroll near-edge detection for window sliding.
-        // The existing `onScrollChange` handles minimap; we additionally
+        // On each scroll we
         // check if the user is near the top/bottom of the loaded window.
-        let originalScrollHandler = largeFileEditor?.onScrollChange
-        largeFileEditor?.onScrollChange = { [weak self] startFraction, heightFraction in
-            originalScrollHandler?(startFraction, heightFraction)
+        largeFileEditor?.onScrollChange = { [weak self] startFraction, _ in
             self?.checkWindowSlide(scrollFraction: startFraction)
         }
 
@@ -2437,7 +2386,9 @@ class SourceViewController: NSViewController {
     private(set) var isWindowSliding = false
     /// The file line on its way to the top of the view; a jump also gives the column to show.
     var mappedScrollTarget: Int? { didSet { mappedScrollColumn = nil } }
-    var mappedScrollColumn: Int?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0  // N5r (see windowDidLoad)
+    var mappedScrollColumn: (offset: Int, hidden: CGFloat)?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0, slideRetry: (until: CFTimeInterval, isWaiting: Bool)?  // N5r (see windowDidLoad)
+    /// The last place of `placeMappedLine`, good while the view stands there.
+    var mappedPlace: (offset: Int, hidden: CGFloat, clipY: CGFloat, load: UInt64)?
 
     /// Slide the resident window so `line` becomes visible, for find
     /// navigation (UX-01). Unlike `checkWindowSlide` this is not scroll-driven:
@@ -2463,7 +2414,7 @@ class SourceViewController: NSViewController {
             DispatchQueue.main.async {
                 guard let self = self else { completion(); return }
                 guard self.windowRequest == request else { return }  // another tab, or a newer jump
-                if let keeping { self.mappedScrollTarget = MinimapEditorAnchor.viewport(of: self)?.topFileLine ?? keeping }
+                if let keeping { self.mappedScrollTarget = self.topMappedLine ?? keeping }
                 self.windowedLoadedRange = newRange
                 // The EditorTextView content assignment must not reach the document
                 // funnel or it corrupts `markdownContent` (Bug 1, 2026-05-21).
@@ -2488,10 +2439,7 @@ class SourceViewController: NSViewController {
         let windowSize = MemoryMappedTextFile.defaultWindowLines
         let overscan = MemoryMappedTextFile.overscanLines
 
-        // The line at the top. The fraction is one of wrapped rows: with long lines on one side it is
-        // thousands of lines off, and the part loaded for it would not hold the reader's line.
-        let viewingLine = MinimapEditorAnchor.viewport(of: self)?.topFileLine
-            ?? loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
+        guard let viewingLine = lineForWindowCheck(in: loadedRange, fraction: scrollFraction) else { return }
 
         // Check if we're near the bottom of the loaded window.
         let nearBottom = viewingLine > (loadedRange.upperBound - overscan)
@@ -2516,16 +2464,16 @@ class SourceViewController: NSViewController {
         windowedLoadedRange = nil
         (windowedDocument, mappedScrollTarget) = (nil, nil)
         (isWindowSliding, windowRequest) = (false, windowRequest &+ 1)
-        largeFileEditor?.editorView.lineNumberRuler?.lineNumberBase = 0
+        largeFileEditor?.editorView.lineNumberRuler?.numberLines(from: 0, of: 0)
     }
 
     private func deactivateLargeFileEditor() {
         guard largeFileEditor != nil else { return }
         largeFileEditor?.removeFromSuperview()
+        clearWindowedState()  // first: the minimap asks which file is on show
         largeFileEditor = nil
         scrollView.isHidden = false
         gutterCanvas?.isHidden = false
-        clearWindowedState()
 
         // Back on the NSTextView path — rebind split scroll sync to the
         // scroll view that is now the live one.
@@ -2695,27 +2643,10 @@ class SourceViewController: NSViewController {
         }
     }
     
-    /// Called when the scroll view scrolls — updates line number positions and minimap viewport.
+    /// Called when the scroll view scrolls — updates line number positions.
     @objc private func sourceScrollDidChange() {
         updateLineNumbers()
         
-        // Skip minimap updates during text selection drag — the tracking loop
-        // doesn't yield to timers, and viewport updates add unnecessary overhead.
-        guard !PlainTextPasteTextView.isTrackingSelection else { return }
-        
-        hasPendingScrollUpdate = true
-        
-        if scrollThrottleTimer == nil {
-            updateMinimapViewport()
-            
-            scrollThrottleTimer = Timer.scheduledTimer(withTimeInterval: scrollThrottleInterval, repeats: false) { [weak self] _ in
-                self?.scrollThrottleTimer = nil
-                if self?.hasPendingScrollUpdate == true {
-                    self?.updateMinimapViewport()
-                }
-            }
-        }
-
         // Large-file path: when `displayContent` deferred the full
         // syntax highlight to viewport-async, re-trigger the async pass
         // on every scroll change. The pass cancels its predecessor and
@@ -2725,105 +2656,6 @@ class SourceViewController: NSViewController {
         if deferredFullHighlight && !isUsingLargeFileEditor {
             scheduleAsyncViewportHighlight()
         }
-    }
-    
-    // MARK: - Minimap Integration
-    
-    /// Pushes the active editor's current scroll position into the
-    /// unified `EditorMinimapView` immediately. Called on tab
-    /// activation so the viewport indicator is correct on frame 1 of
-    /// the new tab — otherwise it would stay where the previous tab
-    /// left it until the user scrolls.
-    func pushCurrentViewportToContainerMinimap() {
-        guard let container = parent as? ContentContainerViewController else { return }
-        // Resolve the live backend. The large-file editor reports
-        // `stableDocumentHeight` rather than its document view's frame:
-        // EditorTextView's frame grows lazily as fragments lay out, so the raw
-        // frame height would make the viewport indicator jump around.
-        let visibleRect: NSRect
-        let contentHeight: CGFloat
-        if let editor = largeFileEditor {
-            visibleRect = editor.editorScrollView.contentView.bounds
-            contentHeight = editor.stableDocumentHeight
-        } else {
-            visibleRect = scrollView.contentView.bounds
-            contentHeight = textView.frame.height
-        }
-        guard contentHeight > 0 else {
-            container.updateEditorMinimapViewport(
-                scrollFraction: 0, viewportFraction: 1, fromSource: true)
-            return
-        }
-        let maxScroll = max(1, contentHeight - visibleRect.height)
-        let reading = largeFileEditor?.scrollGeometry?.readingFraction
-        container.updateEditorMinimapViewport(
-            scrollFraction: reading ?? min(1.0, visibleRect.origin.y / maxScroll),
-            viewportFraction: visibleRect.height / contentHeight,
-            fromSource: true
-        )
-    }
-
-    /// Updates the minimap viewport indicator based on the current scroll position.
-    private func updateMinimapViewport() {
-        hasPendingScrollUpdate = false
-
-        // When the EditorTextView large-file editor is active, viewport updates
-        // are driven by the editor's onScrollChange callback. Skip here.
-        if isUsingLargeFileEditor { return }
-
-        let visibleRect = scrollView.contentView.bounds
-        let documentHeight = textView.frame.height
-        
-        guard documentHeight > 0 else { return }
-        
-        let maxScroll = max(1, documentHeight - visibleRect.height)
-        let startFraction = min(1.0, visibleRect.origin.y / maxScroll)
-        let heightFraction = visibleRect.height / documentHeight
-
-        minimapView?.updateViewport(start: startFraction, height: heightFraction)
-        // Also update the unified EditorMinimapView.
-        if let container = parent as? ContentContainerViewController {
-            container.updateEditorMinimapViewport(scrollFraction: startFraction, viewportFraction: heightFraction, fromSource: true)
-        }
-    }
-    
-    /// Pushes the current text storage content to the minimap for rendering.
-    /// Should be called after content is displayed or when the text storage changes.
-    /// Text storage already contains syntax highlighting colors (applied directly),
-    /// so we can pass it to the minimap without reconstruction.
-    func updateMinimapContent() {
-        guard let minimapView = minimapView,
-              let textStorage = textView.textStorage,
-              let textContainer = textView.textContainer else { return }
-        
-        // Text storage already has syntax highlighting colors applied directly,
-        // so we can pass a copy to the minimap without reconstructing from temporary attributes.
-        let content = NSAttributedString(attributedString: textStorage)
-        
-        // Use available dimensions without forcing layout.
-        // ensureLayout(for:) is the most expensive operation in the codebase
-        // and blocks the main thread. The minimap tolerates approximate dimensions —
-        // viewport scroll updates will keep proportions correct.
-        let docWidth = textContainer.containerSize.width
-        let docHeight = max(textView.frame.height, scrollView.contentView.bounds.height)
-        
-        minimapView.updateContent(with: content, documentWidth: docWidth, documentHeight: docHeight)
-    }
-
-    /// Pushes content from the EditorTextView large-file editor to the minimap.
-    /// Uses the EditorTextView's attributed content (with syntax colors).
-    private func updateMinimapContentForLargeFile() {
-        guard let minimapView = minimapView,
-              let editor = largeFileEditor else { return }
-        let content = editor.attributedContentForMinimap()
-        let dims = editor.documentDimensions
-        minimapView.updateContent(with: content, documentWidth: dims.width, documentHeight: dims.height)
-    }
-
-    /// Public entry point for the container to push minimap content
-    /// when the large file editor is active.
-    func pushMinimapForLargeFile() {
-        updateMinimapContentForLargeFile()
     }
     
     // MARK: - Zoom
@@ -2924,11 +2756,6 @@ class SourceViewController: NSViewController {
 
         // Ensure text view fills clip view after content changes.
         ensureTextViewFillsClipView()
-        
-        // Update minimap
-        DispatchQueue.main.async { [weak self] in
-            self?.updateMinimapContent()
-        }
         
         // Post zoom change notification
         NotificationCenter.default.post(
@@ -3095,16 +2922,6 @@ extension SourceViewController: NSTextViewDelegate {
             applyScopedHighlight(for: clampRangeToStorage(scope))
         }
 
-        // Debounce minimap content updates during typing to avoid flickering.
-        minimapContentDebounceTimer?.invalidate()
-        minimapContentDebounceTimer = Timer.scheduledTimer(withTimeInterval: minimapContentDebounceInterval, repeats: false) { [weak self] _ in
-            self?.updateMinimapContent()
-            // Also update the unified EditorMinimapView.
-            if let self = self, let container = self.parent as? ContentContainerViewController {
-                container.setMinimapContent(self.currentContent)
-            }
-        }
-
         // Skip the previous full-string compare with `currentContent` — we
         // just got an edit notification, the content has changed by
         // construction (and the equality check itself was O(N)).
@@ -3159,76 +2976,6 @@ extension SourceViewController: NSTextViewDelegate {
             totalLines += spannedLines
         }
         delegate?.sourceViewController(self, didChangeSelection: totalChars, lines: totalLines)
-    }
-}
-
-// MARK: - MinimapViewDelegate
-
-extension SourceViewController: MinimapViewDelegate {
-    
-    func minimapDidRequestScroll(to position: CGFloat, isDragging: Bool) {
-        // EditorTextView large-file path: scroll the EditorTextView's scroll view.
-        if let editor = largeFileEditor {
-            let documentHeight = editor.stableDocumentHeight  // = the text view's frame height
-            let visibleHeight = editor.editorScrollView.contentView.bounds.height
-            let maxScroll = max(0, documentHeight - visibleHeight)
-
-            let viewportHeight = visibleHeight / max(1, documentHeight)
-            let normalizedPosition: CGFloat
-            if viewportHeight < 1.0 {
-                normalizedPosition = min(1.0, position / (1.0 - viewportHeight))
-            } else {
-                normalizedPosition = 0
-            }
-            let clampedY = normalizedPosition * maxScroll
-
-            if isDragging {
-                // SCROLL-KERNEL-EXEMPT: large-file EditorTextView scroll view; the kernel only drives FastEditorScrollView
-                editor.editorScrollView.contentView.bounds.origin.y = clampedY
-                editor.editorScrollView.reflectScrolledClipView(editor.editorScrollView.contentView)
-            } else {
-                // SCROLL-KERNEL-EXEMPT: large-file EditorTextView scroll view; the kernel only drives FastEditorScrollView
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.15
-                    context.allowsImplicitAnimation = true
-                    // SCROLL-KERNEL-EXEMPT: large-file EditorTextView scroll view; the kernel only drives FastEditorScrollView
-                    editor.editorScrollView.contentView.bounds.origin.y = clampedY
-                }
-            }
-            return
-        }
-
-        // Standard NSTextView path.
-        let contentHeight = textView.frame.height
-        let visibleHeight = scrollView.contentView.bounds.height
-        let maxScroll = max(0, contentHeight - visibleHeight)
-        
-        // Normalize position from [0, 1-vh] to [0, 1], then multiply by maxScroll.
-        let viewportHeight = visibleHeight / max(1, contentHeight)
-        let normalizedPosition: CGFloat
-        if viewportHeight < 1.0 {
-            normalizedPosition = min(1.0, position / (1.0 - viewportHeight))
-        } else {
-            normalizedPosition = 0
-        }
-        let clampedY = normalizedPosition * maxScroll
-        
-        if isDragging {
-            // Drag-time path: route through the ScrollKernel so wheel
-            // and minimap-drag are byte-equivalent.
-            scrollView.scrollByAbsolute(toY: clampedY, source: .minimapDrag)
-        } else {
-            // Animate for single click — intentionally NOT routed
-            // through the kernel because the click path is meant to
-            // animate over 150 ms (Sublime-parity navigation).
-            // SCROLL-KERNEL-EXEMPT: minimap-click-animation
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                context.allowsImplicitAnimation = true
-                // SCROLL-KERNEL-EXEMPT: minimap-click-animation
-                scrollView.contentView.bounds.origin.y = clampedY
-            }
-        }
     }
 }
 
@@ -3579,15 +3326,6 @@ extension SourceViewController {
         // for bulk pastes; schedules viewport-first async pass).
         applyScopedHighlight(for: editedRange)
 
-        // Update minimap (debounced).
-        minimapContentDebounceTimer?.invalidate()
-        minimapContentDebounceTimer = Timer.scheduledTimer(
-            withTimeInterval: minimapContentDebounceInterval,
-            repeats: false
-        ) { [weak self] _ in
-            self?.updateMinimapContent()
-        }
-
         // Notify delegate so the document chain (window controller
         // → markdownContent debounce) sees the new content.
         // When `activeDocument` is set, document.apply has already
@@ -3697,13 +3435,6 @@ extension SourceViewController: LargeFileEditorDelegate {
         guard !isSuppressingEdits else { return }
         currentContent = text
         delegate?.sourceViewController(self, didChangeContent: text)
-        // Debounced minimap update (reuse existing timer).
-        minimapContentDebounceTimer?.invalidate()
-        minimapContentDebounceTimer = Timer.scheduledTimer(withTimeInterval: minimapContentDebounceInterval, repeats: false) { [weak self] _ in
-            if let self = self, let container = self.parent as? ContentContainerViewController {
-                container.setMinimapContent(text)
-            }
-        }
     }
 
     /// Incremental edit hook for the EditorTextView (large-file) path. The
@@ -3735,14 +3466,6 @@ extension SourceViewController: LargeFileEditorDelegate {
             fullText: { editor.text }
         )
 
-        // Debounced minimap rebuild (existing behaviour).
-        minimapContentDebounceTimer?.invalidate()
-        minimapContentDebounceTimer = Timer.scheduledTimer(withTimeInterval: minimapContentDebounceInterval, repeats: false) { [weak self] _ in
-            guard let self = self else { return }
-            if let container = self.parent as? ContentContainerViewController {
-                container.setMinimapContent(self.currentContent)
-            }
-        }
     }
 }
 

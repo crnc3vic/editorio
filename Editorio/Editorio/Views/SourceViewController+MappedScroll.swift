@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import QuartzCore
 
 extension SourceViewController {
     /// The 0-based file line at the top of the view, where `offset` is the first
@@ -20,11 +21,51 @@ extension SourceViewController {
         return min(window.lowerBound + local.line, window.upperBound) - 1  // the text can end with an empty line
     }
 
-    /// Puts a 0-based file line at the top of the view. During a drag the calls
+    /// The same for the line on screen now.
+    var topMappedLine: Int? {
+        guard let pane = SplitPane.source(of: self) else { return nil }
+        // A jump that is not laid out yet: the text still on show is the one from before it.
+        if let coming = largeFileEditor?.scrollGeometry?.pendingTarget { return topMappedLine(atOffset: coming.offset) }
+        return topMappedLine(atOffset: SplitAnchorScroll.topVisibleOffset(in: pane.documentView, scrollView: pane.scrollView, exact: true))
+    }
+
+    /// The line at the top, to decide if the next part of the file must load. The fraction is one of
+    /// wrapped rows: with long lines on one side it is thousands of lines off, and the part loaded for it
+    /// would not hold the reader's line. So a view that has no text at its top is laid out and asked again,
+    /// for a second at most. Nil while it waits for that.
+    func lineForWindowCheck(in window: Range<Int>, fraction: CGFloat) -> Int? {
+        if let line = topMappedLine { slideRetry = nil; return line }
+        let now = CACurrentMediaTime(), until = slideRetry?.until ?? now + 1
+        guard now < until else { slideRetry = nil; return window.lowerBound + Int(fraction * CGFloat(window.count)) }
+        if slideRetry?.isWaiting != true {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self else { return }
+                self.slideRetry?.isWaiting = false
+                self.largeFileEditor?.republishScrollPosition()
+                if self.slideRetry?.isWaiting == false { self.slideRetry = nil }  // nobody asks any more
+            }
+            layOutTopAgain()
+        }
+        slideRetry = (until, true)
+        return nil
+    }
+
+    /// TextKit took the text away from the view, maybe just after a jump: then the jump's exact place counts.
+    private func layOutTopAgain() {
+        guard let editor = largeFileEditor else { return }
+        editor.editorView.needsLayout = true
+        guard let place = mappedPlace, place.load == windowLoadGeneration,
+              abs(editor.editorScrollView.contentView.bounds.minY - place.clipY) < 1 else { return }
+        editor.scrollGeometry?.scroll(toOffset: place.offset, hidden: place.hidden)
+    }
+
+    /// Puts a 0-based file line at the top of the view, or a character in it, with
+    /// `hidden` points of its row above the view. During a drag the calls
     /// come faster than the file loads: the newest line wins.
-    func scrollMappedFile(toLine line: Int) {
+    func scrollMappedFile(toLine line: Int, column: Int? = nil, hidden: CGFloat = 0) {
         guard let mmap = windowedMMapFile else { return }
         mappedScrollTarget = max(0, min(line, mmap.lineCount - 1))
+        mappedScrollColumn = column.map { ($0, hidden) }
         mappedDrags &+= 1
         continueMappedScroll()
     }
@@ -40,7 +81,7 @@ extension SourceViewController {
             mappedScrollTarget = nil
             return editor.republishScrollPosition()
         }
-        placeMappedLine(target, offset: offset + (mappedScrollColumn ?? 0),
+        placeMappedLine(target, offset: offset + (mappedScrollColumn?.offset ?? 0),
                         isLast: mappedScrollColumn == nil && target == mmap.lineCount - 1, triesLeft: 40)
     }
 
@@ -64,13 +105,15 @@ extension SourceViewController {
         }
         if isLast {
             geometry.scrollToDocumentEnd()
-        } else {
+        } else if !geometry.scroll(toOffset: offset, hidden: mappedScrollColumn?.hidden ?? 0) {
             SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: offset)
         }
-        let drags = mappedDrags
+        let drags = mappedDrags, hidden = mappedScrollColumn?.hidden ?? 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self, self.mappedScrollTarget == line, self.mappedDrags == drags else { return }
             self.mappedScrollTarget = nil
+            let clipY = self.largeFileEditor?.editorScrollView.contentView.bounds.minY
+            self.mappedPlace = isLast ? nil : clipY.map { (offset, hidden, $0, self.windowLoadGeneration) }
             self.largeFileEditor?.republishScrollPosition()
         }
     }

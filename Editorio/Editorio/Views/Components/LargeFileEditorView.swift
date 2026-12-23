@@ -87,8 +87,9 @@ final class LargeFileEditorView: NSView, NSTextViewDelegate, EditorTextViewEditD
     /// to update the external minimap viewport indicator (if any).
     var onScrollChange: ((_ startFraction: CGFloat, _ heightFraction: CGFloat) -> Void)?
 
-    /// Callback after highlighting completes.
-    var onHighlightComplete: (() -> Void)?
+    /// The text was replaced, or edited: `range` of the old text now holds this many units.
+    var onReset: (() -> Void)?
+    var onEdit: ((_ range: NSRange, _ newLength: Int) -> Void)?
 
     // MARK: - Init
 
@@ -310,6 +311,7 @@ final class LargeFileEditorView: NSView, NSTextViewDelegate, EditorTextViewEditD
         ])
         isProgrammaticContentSet = false
         scrollGeometry?.contentDidReset(text)
+        onReset?()
         if switchingDocument { loadedDocumentID = incoming; loadedDocument = document; restoreCaret() }  // RC-6
         rebuildFenceIndex(from: text, newContent: true)  // its completion highlights the band
     }
@@ -370,31 +372,6 @@ final class LargeFileEditorView: NSView, NSTextViewDelegate, EditorTextViewEditD
         editorScrollView.hasVerticalScroller = !hidden
     }
 
-    /// Returns an attributed string representing the full content with
-    /// syntax colors (for minimap rendering). Returns plain text with
-    /// base colors to avoid forcing full TextKit 2 document materialization.
-    func attributedContentForMinimap() -> NSAttributedString {
-        guard mirrorText.length > 0 else { return NSAttributedString(string: "") }
-        let text = mirrorText as String
-        // Return plain text with the editor's current colors.
-        // Accessing NSTextContentStorage.attributedString forces full
-        // document layout which freezes the app for large files.
-        return NSAttributedString(
-            string: text,
-            attributes: [
-                .font: editorView.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
-                .foregroundColor: editorView.textColor ?? NSColor.textColor
-            ]
-        )
-    }
-
-    /// Returns document dimensions for minimap scaling.
-    /// Uses the stable line-count-based height for consistency.
-    var documentDimensions: (width: CGFloat, height: CGFloat) {
-        let width = editorScrollView.contentView.bounds.width
-        return (width, stableDocumentHeight)
-    }
-
     // MARK: - Edit hook
 
     // **UX-12 (2026-08-24):** emoji reach the storage as emoji (the old
@@ -429,6 +406,7 @@ final class LargeFileEditorView: NSView, NSTextViewDelegate, EditorTextViewEditD
         mirrorText.replaceCharacters(in: preRange, with: replacement)
         scrollGeometry?.contentDidEdit()
         fenceIndexDidEdit(preRange, replacementLength: (replacement as NSString).length)
+        onEdit?(preRange, (replacement as NSString).length)
 
         PerfLogger.action("text_edit_mirror", [
             "loc": String(safeLoc),
