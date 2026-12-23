@@ -27,16 +27,11 @@ def copy_to_textedit(app):
     app.click(app.open_preview("note.md"))
     app.key("cmd+a")
     app.copied()
-    app.vm.shell("touch /tmp/vm-tests-paste.rtf; printf '{\\\\rtf1 }' > /tmp/vm-tests-paste.rtf; open -a TextEdit /tmp/vm-tests-paste.rtf")
-    pid = int(wait("TextEdit", lambda: app.vm.shell("pgrep -x TextEdit || true").strip(), 15))
-
-    def area():
-        nodes = app.vm.ask("tree", pid=pid, skip=["AXMenuBar"])["nodes"]
-        return next((node for node in nodes if node["role"] == "AXTextArea"), None)
-    wait("TextEdit in front", lambda: app.vm.ask("apps")["front"] == "com.apple.TextEdit" and area(), 15)
+    app.vm.shell("touch /tmp/vm-tests-paste.rtf; printf '{\\\\rtf1 }' > /tmp/vm-tests-paste.rtf")
+    area = app.textedit("/tmp/vm-tests-paste.rtf")
     app.key("cmd+v")
-    wait("the text in TextEdit", lambda: (area() or {}).get("count", 0) > 30, 10)
-    text = app.vm.ask("text", id=area()["id"], location=0, length=area()["count"])["value"]
+    node = wait("the text in TextEdit", lambda: next((node for node in [area()] if node and node.get("count", 0) > 30), None), 10)
+    text = app.vm.ask("text", id=node["id"], location=0, length=node["count"])["value"]
     check("some bold and slanted link" in text, f"TextEdit shows {text[:80]!r}")
 
 
@@ -153,7 +148,7 @@ def save_as_format(app, ending, title):
     app.click(app.get("AXPopUpButton", re.compile("Markdown")))
     item = wait("the format", lambda: next((node for node in app.look() if node.role == "AXMenuItem" and title in node.text), None), 10)
     app.vm.ask("action", id=item["id"], name="AXPress")
-    name = settle(lambda: app.get("AXTextField", "note.")["value"])
+    name = settle(lambda: app.get("AXTextField", "note.").get("value"))
     check(name == f"note.{ending}", f"{title} makes the name {name}")
     app.go_to_path(app.path(f"note.{ending}"), "Save")
     app.saved(f"note.{ending}", "alpha\n")

@@ -3,7 +3,7 @@
 import time
 import unicodedata
 
-from kit import Skip, check, units, wait
+from kit import Broken, Fault, Skip, check, units, wait
 from . import each, row
 
 SCRIPTS = {
@@ -130,13 +130,26 @@ def dead_keys(app):
 
 
 def input_method(app, ident):
-    finder = int(app.vm.shell("pgrep -x Finder").split()[0])
-    app.vm.ask("apps", activate=finder)
+    """Selects an input method, and gives the keyboard back to the app when the method writes.
+
+    macOS starts the program of a method when a text with the keyboard needs it, and the first keys are lost meanwhile.
+    The preview is no such text, and Finder has none. So the method starts in TextEdit, before the app's own turn."""
     state = app.vm.ask("input", select=ident)
     if not state.get("ok") or state["current"] != ident:
         raise Skip(f"the VM has no input source {ident}")
-    program = "JapaneseIM" if "Kotoeri" in ident else "SCIM"  # the first keys are lost while it starts
-    wait("the input method runs", lambda: app.vm.shell(f"pgrep -f {program} || true").strip(), 20)
+    app.vm.shell(": > /tmp/vm-tests-input.txt")
+
+    def writes():
+        node = area()
+        if node and node.get("count") and not (app.vm.ask("text", id=node["id"], location=0, length=node["count"])["value"] or "").isascii():
+            return True
+        app.type("ka \n", delay=0.08)  # か in Japanese, 卡 in Chinese
+        return False
+    try:
+        area = app.textedit("/tmp/vm-tests-input.txt")
+        wait("the input method writes in TextEdit", writes, 20, every=1)
+    except Fault as fault:
+        raise Broken(f"{ident} does not start in the VM: {fault}") from None
     app.front()  # a program takes a new input source when it comes to the front
     time.sleep(0.5)
 

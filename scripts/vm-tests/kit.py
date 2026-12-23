@@ -172,9 +172,13 @@ class VM:
             raise Broken(f"`{command[:120]}` failed with {answer['code']}: {answer['out'][-300:]}")
         return answer["out"]
 
+    def tree(self, **request):
+        """The accessibility tree of a program, as nodes."""
+        return [Node(node) for node in self.ask("tree", **request)["nodes"]]
+
 
 class Node(dict):
-    """One element of the accessibility tree."""
+    """One element of the accessibility tree. Any attribute can be missing, the role too: only `id`, `parent` and `depth` are always there."""
 
     @property
     def role(self):
@@ -371,6 +375,16 @@ class App:
     def exists(self, name):
         return self.vm.ask("shell", command=f"test -e {shlex.quote(self.path(name))}")["code"] == 0
 
+    def textedit(self, path):
+        """Opens a file of the VM in TextEdit, with the keyboard in its text, and gives a probe for its text area."""
+        self.vm.shell(f"open -F -a TextEdit {shlex.quote(path)} </dev/null >/dev/null 2>&1")  # -F: without the windows of an earlier row
+        pid = int(wait("TextEdit", lambda: self.vm.shell("pgrep -x TextEdit || true").strip(), 15))
+
+        def area():
+            return next((node for node in self.vm.tree(pid=pid, skip=["AXMenuBar"]) if node.role == "AXTextArea"), None)
+        wait("TextEdit in front", lambda: self.vm.ask("apps")["front"] == "com.apple.TextEdit" and area(), 15)
+        return area
+
     # The accessibility tree
 
     def look(self, skip=(), **more):
@@ -379,8 +393,7 @@ class App:
             self.find_pid()
         if not self.pid:
             raise Fault("the app does not run")
-        answer = self.vm.ask("tree", pid=self.pid, skip=["AXMenuBar", *skip], **more)
-        self.nodes = [Node(node) for node in answer["nodes"]]
+        self.nodes = self.vm.tree(pid=self.pid, skip=["AXMenuBar", *skip], **more)
         self.nodes_by_id.update({node["id"]: node for node in self.nodes})  # an area from an older look still finds its parents
         return self.nodes
 
@@ -472,10 +485,9 @@ class App:
         before = self.vm.ask("pasteboard", max=0)["change"]
         self.key("cmd+c")
 
-        def changed():
-            board = self.vm.ask("pasteboard", max=5_000_000)
-            return board if board["change"] != before else None
-        return wait("something on the pasteboard", changed, 10)
+        wait("something on the pasteboard", lambda: self.vm.ask("pasteboard", max=0)["change"] != before, 10)
+        settle(lambda: self.vm.ask("pasteboard", max=0)["types"])  # an app clears it first, and then writes one kind after another
+        return self.vm.ask("pasteboard", max=5_000_000)
 
     # Menus
 
@@ -524,8 +536,7 @@ class App:
         self.click(wait(f"{name} in the menu", lambda: self.has("AXMenuItem", re.compile("^" + re.escape(name))), 5))
 
     def menu_nodes(self):
-        answer = self.vm.ask("tree", pid=self.pid, max=4000, skip=["AXWindow"])
-        return [Node(node) for node in answer["nodes"]]
+        return self.vm.tree(pid=self.pid, max=4000, skip=["AXWindow"])
 
     # Pictures
 

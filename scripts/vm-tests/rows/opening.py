@@ -12,10 +12,10 @@ SMALL = "14-bom.md"
 def finder_place(app, name):
     """Where a file's name is in the Finder window, or None."""
     pid = int(app.vm.shell("pgrep -x Finder").split()[0])
-    for node in app.vm.ask("tree", pid=pid, max=4000, skip=["AXMenuBar"])["nodes"]:
-        if node["role"] in ("AXTextField", "AXStaticText", "AXImage") and name in (node.get("value"), node.get("title"), node.get("label")) \
-                and node.get("size", [0, 0])[0] > 4:
-            return node["pos"][0] + node["size"][0] / 2, node["pos"][1] + node["size"][1] / 2
+    for node in app.vm.tree(pid=pid, max=4000, skip=["AXMenuBar"]):
+        if node.role in ("AXTextField", "AXStaticText", "AXImage") and name in (node.get("value"), node.get("title"), node.get("label")) \
+                and node.frame and node.frame[2] > 4:
+            return node.center
     return None
 
 

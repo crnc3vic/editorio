@@ -23,8 +23,9 @@ def find(app, words):
 
 
 def counter(app):
-    node = app.has("AXStaticText", re.compile(r"\b\d[\d,.]* of \d[\d,.]*$"))
-    return tuple(int(re.sub(r"\D", "", part)) for part in node["value"].split(" of ")) if node else None
+    words = re.compile(r"\b\d[\d,.]* of \d[\d,.]*$")
+    node = app.has("AXStaticText", words)
+    return tuple(int(re.sub(r"\D", "", part)) for part in words.search(node.text).group().split(" of ")) if node else None
 
 
 def total(app, count, limit=10):
@@ -87,7 +88,7 @@ def find_again(app):
     app.type("beta")
     bar = app.has("AXTextField", "EditorioFindBar.SearchField")
     check(bar, "the find bar is closed")
-    check(bar["value"] == "beta", f"the field holds {bar['value']!r}")
+    check(bar.get("value") == "beta", f"the field holds {bar.get('value')!r}")
     app.text_is(TEXT)
 
 
