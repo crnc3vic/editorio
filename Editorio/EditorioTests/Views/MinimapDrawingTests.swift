@@ -105,6 +105,27 @@ final class MinimapDrawingTests: XCTestCase {
         XCTAssertEqual((0..<4).map { canvas.color(x: $0, y: 1).red }, [0, 0, 0, 0])
     }
 
+    /// One line of 100,000 characters: the colours of the strip came after many seconds, and their jobs took
+    /// every thread, so that a click waited too.
+    func test_colorsOfOneVeryLongLine_comeSoon() {
+        let line = NSMutableString()
+        while line.length < 100_000 { line.append("word **bold** `code` \u{7DE8} ") }
+        let colors = MinimapSyntaxColors(), length = line.length
+        colors.use(ThemeManager.shared.currentTheme)
+        var isDone = false
+        colors.onChange = { isDone = true }
+        let start = Date()
+        for part in 0..<8 {  // the strip asks again at each step of a scroll
+            colors.forget()
+            _ = colors.runs(for: part * 1_000..<(part * 1_000 + 40_000)) { _ in
+                .init(start: 0, text: line.copy() as! String, opener: nil, language: "markdown")
+            }
+        }
+        while !isDone, Date().timeIntervalSince(start) < 20 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        XCTAssertGreaterThan(colors.runs(for: 0..<length) { _ in nil }.count, 1_000)
+    }
+
     /// The colour of a line in a big file depends on the code block around it, however far above it opens.
     func test_fileFences_knowTheOpenBlock() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("fences-\(UUID().uuidString).md")

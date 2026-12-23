@@ -34,6 +34,9 @@ final class MinimapSyntaxColors {
     private var generation = 0
     private var isWorking = false
     private var highlighter = RustSyntaxHighlighter()
+    /// One job at a time: jobs side by side would take every thread, and AppKit waits for one at a click.
+    private var isBusy = false
+    private var next: (() -> Void)?
 
     /// Highlighting this much takes a few milliseconds: a jump shows its colours in the same frame.
     private static let immediateLength = 6_000
@@ -49,7 +52,7 @@ final class MinimapSyntaxColors {
     /// Another text, or other colours.
     func forget() {
         generation += 1
-        (runs, covered, isWorking) = ([], 0..<0, false)
+        (runs, covered, isWorking, next) = ([], 0..<0, false, nil)
     }
 
     /// An edit: the colours after it move along, and the lines around it are read again.
@@ -90,12 +93,25 @@ final class MinimapSyntaxColors {
         guard let wide = request(max(0, range.lowerBound - margin)..<(range.upperBound + margin)) else { return }
         isWorking = true
         let expected = generation, highlighter = highlighter, color = foregroundColor
-        DispatchQueue.global(qos: .userInteractive).async {
-            let found = Self.highlight(wide, highlighter, theme, color)
+        run { Self.highlight(wide, highlighter, theme, color) } then: { [weak self] found in
+            guard let self, self.generation == expected else { return }
+            self.take(found, wide)
+            self.onChange?()
+        }
+    }
+
+    /// Off the main thread, after the job that runs now. The newest of the waiting jobs wins.
+    private func run(_ job: @escaping @Sendable () -> [Run], then done: @escaping ([Run]) -> Void) {
+        guard !isBusy else { next = { [weak self] in self?.run(job, then: done) }; return }
+        isBusy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let found = job()
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == expected else { return }
-                self.take(found, wide)
-                self.onChange?()
+                done(found)
+                guard let self else { return }
+                let waiting = self.next
+                (self.isBusy, self.next) = (false, nil)
+                waiting?()
             }
         }
     }
@@ -112,7 +128,9 @@ final class MinimapSyntaxColors {
                                               _ foreground: NSColor) -> [Run] {
         let prefix = request.opener.map { $0 + "\n" } ?? ""
         let skipped = prefix.utf16.count
-        let highlighted = highlighter.highlight(prefix + request.text, language: request.language,
+        var code = prefix + request.text
+        code.makeContiguousUTF8()  // each step through a bridged string starts anew: many seconds for one long line
+        let highlighted = highlighter.highlight(code, language: request.language,
                                                 defaultForeground: foreground, theme: theme)
         guard highlighted.length > skipped else { return [] }
         var found: [Run] = []
