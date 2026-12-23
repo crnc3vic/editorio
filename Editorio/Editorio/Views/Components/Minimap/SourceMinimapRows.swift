@@ -50,8 +50,8 @@ final class SourceMinimapRows {
         self.wrap = wrap
         self.rowPixels = rowPixels
         // The glyph fills its row: the box of the font is as high as the row, whatever the editor adds or takes.
-        baseline = CTFontGetAscent(wrap.font)
-        glyphs = MinimapGlyphs(scale: CGFloat(rowPixels) / max(1, baseline.rounded(.up) + CTFontGetDescent(wrap.font).rounded(.up)))
+        baseline = CTFontGetAscent(wrap.font).rounded(.up)
+        glyphs = MinimapGlyphs(scale: CGFloat(rowPixels) / max(1, baseline + CTFontGetDescent(wrap.font).rounded(.up)))
         ascii = []
         ascii = (0..<128).map { place(UInt32($0)) }
     }

@@ -37,7 +37,7 @@ final class MinimapGlyphs {
 
     /// A thin stroke must stay visible: the ink counts more than its share of the block.
     private static let ink: CGFloat = 1.02
-    private static let gamma: CGFloat = 0.6
+    private static let gamma: CGFloat = 0.575
 
     /// `baseline`: from the row's top, in points. `rows`: height of the row in pixels. Nil for a blank.
     func glyph(_ glyph: CGGlyph, font: CTFont, baseline: CGFloat, rows: Int) -> MinimapGlyph? {
@@ -50,29 +50,30 @@ final class MinimapGlyphs {
         return made
     }
 
-    /// Each pixel is the mean of a square block of the glyph at its real size. Blocks are whole
-    /// points: what is left over at the bottom of the row does not count.
+    /// Each pixel is the mean of a square block of the glyph at its real size. The blocks fill the
+    /// row: one can begin or end inside a point.
     private func make(_ glyph: CGGlyph, _ font: CTFont, _ baseline: CGFloat, _ rows: Int) -> MinimapGlyph? {
         var glyphs = [glyph], box = CGRect.zero
         CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyphs, &box, 1)
         guard box.width > 0, box.height > 0, box.width < 400, box.height < 400 else { return nil }
-        let block = max(1, Int((1 / scale + 0.001).rounded(.down)))
+        let block = max(1, 1 / scale)
         let top = max(0, Int((box.maxY - baseline).rounded(.up))) + 2  // of the row in the picture
-        let below = max(rows * block, Int((baseline - box.minY).rounded(.up)) + 2)
+        let below = max(Int((CGFloat(rows) * block).rounded(.up)), Int((baseline - box.minY).rounded(.up)) + 2)
         let left = 3 - Int(box.minX.rounded(.down))
         let picture = Picture(glyph: glyph, font: font, origin: CGPoint(x: CGFloat(left), y: CGFloat(top) + baseline),
                               width: left + Int(box.maxX.rounded(.up)) + 3, height: top + below)
         guard let picture, let edges = picture.edges else { return nil }
 
         // The soft edge alone does not start a new pixel.
-        let columns = max(1, (edges.count - 1 + block - 1) / block)
+        let columns = max(1, Int((CGFloat(edges.count - 1) / block - 0.001).rounded(.up)))
         var alpha = [UInt16](repeating: 0, count: columns * rows)
         for column in 0..<columns {
-            let from = edges.lowerBound + column * block
+            let from = CGFloat(edges.lowerBound) + CGFloat(column) * block, end = CGFloat(edges.upperBound)
             // One pixel takes the whole glyph; more than one share it by place.
-            let to = columns == 1 ? edges.upperBound : min(edges.upperBound, from + block)
+            let to = columns == 1 ? end : min(end, from + block)
             for row in 0..<rows {
-                let mean = picture.ink(x: from..<to, y: (top + row * block)..<(top + (row + 1) * block))
+                let y = CGFloat(top) + CGFloat(row) * block
+                let mean = picture.ink(x: from..<to, y: y..<y + block)
                 alpha[row * columns + column] = UInt16((min(1, Self.ink * pow(mean, Self.gamma)) * 256).rounded())
             }
         }
@@ -95,7 +96,7 @@ private struct Picture {
         self.width = width
         // An emoji gets the colour of the text: only its shape counts.
         let isColored = CTFontGetSymbolicTraits(font).contains(.traitColorGlyphs)
-        let at = CGPoint(x: origin.x - (isColored ? 0 : 0.125), y: CGFloat(height) - origin.y)
+        let at = CGPoint(x: origin.x - (isColored ? 0 : 0.125), y: CGFloat(height) - origin.y + (isColored ? 0 : 0.125))
         func draw(ink: CGColor, paper: CGColor?) -> [UInt8]? {
             var pixels = [UInt8](repeating: 0, count: width * height * 4)
             let isDrawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
@@ -127,12 +128,19 @@ private struct Picture {
         if let first = touched.first, let last = touched.last { edges = first..<last + 1 }
     }
 
-    /// Mean ink of a block, 0...1. What lies outside the picture is empty.
-    func ink(x: Range<Int>, y: Range<Int>) -> CGFloat {
-        var sum = 0
-        for row in y.clamped(to: 0..<values.count / width) {
-            for column in x { sum += Int(values[row * width + column]) }
+    /// Mean ink of a block, 0...1; a pixel that the block cuts counts by its share. What lies outside
+    /// the picture is empty.
+    func ink(x: Range<CGFloat>, y: Range<CGFloat>) -> CGFloat {
+        var sum: CGFloat = 0
+        for row in Self.pixels(y, of: values.count / width) {
+            for column in Self.pixels(x, of: width) { sum += row.share * column.share * CGFloat(values[row.index * width + column.index]) }
         }
-        return CGFloat(sum) / CGFloat(255 * x.count * y.count)
+        return sum / (255 * (x.upperBound - x.lowerBound) * (y.upperBound - y.lowerBound))
+    }
+
+    private static func pixels(_ range: Range<CGFloat>, of count: Int) -> [(index: Int, share: CGFloat)] {
+        let first = max(0, Int(range.lowerBound.rounded(.down))), end = min(count, Int(range.upperBound.rounded(.up)))
+        guard first < end else { return [] }
+        return (first..<end).map { ($0, min(range.upperBound, CGFloat($0 + 1)) - max(range.lowerBound, CGFloat($0))) }
     }
 }

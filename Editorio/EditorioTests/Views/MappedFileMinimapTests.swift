@@ -156,6 +156,19 @@ final class MappedFileMinimapTests: XCTestCase {
         XCTAssertEqual(topLine(source), line)
     }
 
+    /// The same when nothing moves the view again: the text at its place is laid out and read.
+    func test_viewWithoutTextAtItsTop_isLaidOut() throws {
+        let (_, source) = try openFile()
+        wait(1.2) { !source.windowJustLoaded }
+        let part = source.windowedLoadedRange, editor = try XCTUnwrap(source.largeFileEditor)
+        editor.editorScrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: 300_000))
+        XCTAssertNil(source.topMappedLine, "precondition: nothing is laid out there")
+        editor.onScrollChange?(0.95, 0.01)
+        XCTAssertTrue(wait(1.5) { source.topMappedLine != nil })
+        XCTAssertEqual(source.windowedLoadedRange, part)
+        XCTAssertTrue(wait(1.5) { source.slideRetry == nil }, "it asks no more once it has the line")
+    }
+
     /// The move to the start of the file has a second step a second later.
     func test_pressAfterAMoveToTheStart_stays() throws {
         let (minimap, source) = try openFile()

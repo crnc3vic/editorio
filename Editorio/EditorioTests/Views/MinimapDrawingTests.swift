@@ -3,7 +3,7 @@
 //  EditorioTests
 //
 //  The ink of a character in the minimap, and the code blocks that give its text a colour.
-//  The numbers are the rules of docs/design/minimap.md, measured on Menlo at 13 points.
+//  The numbers are the rules of docs/design/minimap.md, measured on Menlo at 12 and 13 points.
 //
 
 import XCTest
@@ -11,12 +11,12 @@ import XCTest
 
 @MainActor
 final class MinimapDrawingTests: XCTestCase {
-    private let font = CTFontCreateWithName("Menlo-Regular" as CFString, 13.2878, nil)  // 8 pt a letter, a box of 17 pt
+    private var font = CTFontCreateWithName("Menlo-Regular" as CFString, 13.2878, nil)  // 8 pt a letter, a box of 17 pt
 
     private func glyph(_ character: Character, _ glyphs: MinimapGlyphs, rows: Int) -> MinimapGlyph? {
         var units = Array(String(character).utf16), found: [CGGlyph] = [0]
         XCTAssertTrue(CTFontGetGlyphsForCharacters(font, &units, &found, 1))
-        return glyphs.glyph(found[0], font: font, baseline: CTFontGetAscent(font), rows: rows)
+        return glyphs.glyph(found[0], font: font, baseline: CTFontGetAscent(font).rounded(.up), rows: rows)
     }
 
     /// The pixels of a character, 0 to 1, row by row, on an ordinary screen.
@@ -55,11 +55,26 @@ final class MinimapDrawingTests: XCTestCase {
             "T": [[0.46, 0.46], [0.47, 0.39], [0.44, 0.36], [0.09, 0.07]],
             "L": [[0.28, 0], [0.57, 0], [0.69, 0.40], [0.19, 0.17]],
             "|": [[0.36], [0.63], [0.63], [0.54]]
-        ], rows: 4, accuracy: 0.13)
+        ], rows: 4, accuracy: 0.08)
     }
 
-    private func check(_ measured: [Character: [[Double]]], rows: Int, accuracy: Double) throws {
-        let glyphs = MinimapGlyphs(scale: CGFloat(rows) / 17)
+    /// A box of 15 points has 3.75 points for each of its four pixels: the lowest one still has the underscore.
+    func test_ink_whereABlockIsNoWholePoint() throws {
+        font = CTFontCreateWithName("Menlo-Regular" as CFString, 12, nil)
+        try check([
+            "_": [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0.40, 0.44, 0.26]],
+            "H": [[0.20, 0.20], [0.58, 0.56], [0.53, 0.53], [0.20, 0.20]],
+            "T": [[0.37, 0.31], [0.46, 0.35], [0.38, 0.25], [0.15, 0.09]],
+            "p": [[0, 0], [0.52, 0.43], [0.58, 0.52], [0.49, 0.23]],
+            "g": [[0, 0], [0.47, 0.47], [0.54, 0.55], [0.45, 0.49]],
+            "o": [[0, 0], [0.46, 0.42], [0.53, 0.52], [0.25, 0.23]],
+            "|": [[0.29], [0.62], [0.62], [0.59]],
+            ".": [[0], [0], [0.48], [0.30]]
+        ], rows: 4, box: 15, accuracy: 0.13)
+    }
+
+    private func check(_ measured: [Character: [[Double]]], rows: Int, box: CGFloat = 17, accuracy: Double) throws {
+        let glyphs = MinimapGlyphs(scale: CGFloat(rows) / box)
         for (character, wanted) in measured {
             let glyph = try XCTUnwrap(glyph(character, glyphs, rows: rows), "\(character)")
             XCTAssertEqual(glyph.columns, wanted[0].count, "\(character)")

@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import QuartzCore
 
 extension SourceViewController {
     /// The 0-based file line at the top of the view, where `offset` is the first
@@ -26,6 +27,27 @@ extension SourceViewController {
         // A jump that is not laid out yet: the text still on show is the one from before it.
         if let coming = largeFileEditor?.scrollGeometry?.pendingTarget { return topMappedLine(atOffset: coming.offset) }
         return topMappedLine(atOffset: SplitAnchorScroll.topVisibleOffset(in: pane.documentView, scrollView: pane.scrollView, exact: true))
+    }
+
+    /// The line at the top, to decide if the next part of the file must load. The fraction is one of
+    /// wrapped rows: with long lines on one side it is thousands of lines off, and the part loaded for it
+    /// would not hold the reader's line. So a view that has no text at its top is laid out and asked again,
+    /// for a second at most. Nil while it waits for that.
+    func lineForWindowCheck(in window: Range<Int>, fraction: CGFloat) -> Int? {
+        if let line = topMappedLine { slideRetry = nil; return line }
+        let now = CACurrentMediaTime(), until = slideRetry?.until ?? now + 1
+        guard now < until else { slideRetry = nil; return window.lowerBound + Int(fraction * CGFloat(window.count)) }
+        if slideRetry?.isWaiting != true {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self else { return }
+                self.slideRetry?.isWaiting = false
+                self.largeFileEditor?.republishScrollPosition()
+                if self.slideRetry?.isWaiting == false { self.slideRetry = nil }  // nobody asks any more
+            }
+            largeFileEditor?.editorView.needsLayout = true
+        }
+        slideRetry = (until, true)
+        return nil
     }
 
     /// Puts a 0-based file line at the top of the view, or a character in it, with
