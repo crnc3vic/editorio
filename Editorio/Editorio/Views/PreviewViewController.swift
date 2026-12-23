@@ -260,9 +260,8 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         observeMinimapViewport(clip: scrollView.contentView, document: textView)
         
         // Live resize observers were previously used to toggle
-        // `allowsNonContiguousLayout` true during resize. Now that the
-        // preview runs with non-contiguous layout permanently, the toggle
-        // is unnecessary.
+        // `allowsNonContiguousLayout` true during resize. The text decides
+        // it now (`displayContent`), so the toggle is unnecessary.
         
         // NOTE: postsFrameChangedNotifications was removed to eliminate notification
         // dispatch during the NSTextView mouse tracking loop. Minimap dimensions are
@@ -538,6 +537,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
         // Apply zoom to content
         let zoomedContent = applyZoom(to: trimmed)
         
+        textView.layoutManager?.allowsNonContiguousLayout = !PreviewTextBackend.needsWholeLayout(trimmed.string)
         // Batch text storage update for better performance
         textView.textStorage?.beginEditing()
         textView.textStorage?.setAttributedString(zoomedContent)
@@ -708,8 +708,7 @@ class PreviewViewController: NSViewController, MinimapViewDelegate {
     // MARK: - Live Resize
     //
     // Removed: handlers that toggled `allowsNonContiguousLayout` during
-    // live resize. The preview now runs with non-contiguous layout
-    // permanently enabled (viewport-only).
+    // live resize. The text decides it (`PreviewTextBackend.needsWholeLayout`).
     
     // MARK: - Scroll Handling
     

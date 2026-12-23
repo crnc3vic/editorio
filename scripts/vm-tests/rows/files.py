@@ -131,6 +131,6 @@ def save(app, item):
         time.sleep(2)
         after = app.bytes(name)
         return check(after == before, f"the read-only file changed: {shorten(after, before)}")
-    wait("the letter", lambda: area.read(0, 4).lstrip("\ufeff")[:1] == "Q", 8)
+    wait("the letter", lambda: area.read(0, 4).lstrip("\ufeff")[:1] == "Q", 20)  # one line of 5 MB takes 4 to 8 s
     mark, charset = next(((mark, charset) for mark, charset in MARKS if before.startswith(mark)), (b"", codec(item)))
     app.save(name, mark + "Q".encode(charset) + before[len(mark):], 20)
