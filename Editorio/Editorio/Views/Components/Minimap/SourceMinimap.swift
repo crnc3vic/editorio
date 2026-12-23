@@ -25,6 +25,8 @@ final class SourceMinimap: MinimapSource {
     private var isBuilding = false
     /// The last place that the editor could tell: right after a jump it has no laid-out text at its top.
     private var lastTop: CGFloat = 0
+    /// Where the last press or drag in the strip put the editor.
+    private var wantedTop: CGFloat?
     private var retries = 0
     private var observers: [NSObjectProtocol] = []
 
@@ -104,6 +106,7 @@ final class SourceMinimap: MinimapSource {
         index = nil
         (fences, fileFences) = (nil, nil)
         lastTop = 0
+        wantedTop = nil
         buildGeneration += 1
         isBuilding = false
         rows?.forget()
@@ -197,7 +200,9 @@ final class SourceMinimap: MinimapSource {
         guard let index = currentIndex(), let clip = scrollView?.contentView else { return nil }
         let height = CGFloat(index.rowCount) * lineHeight, visible = clip.bounds.height
         if let top = topRow(index) {
-            lastTop = top * lineHeight
+            let read = top * lineHeight
+            // The editor stops on whole points of rows that may be higher than a plain one: less than a point is not a move.
+            lastTop = wantedTop.map { abs($0 - read) < 1 ? $0 : read } ?? read
             retries = 0
         } else if retries < 6 {
             retries += 1
@@ -244,6 +249,7 @@ final class SourceMinimap: MinimapSource {
         guard let controller, let index, let text, let scrollView, let textView else { return }
         let visible = scrollView.contentView.bounds.height, last = CGFloat(index.rowCount) * lineHeight - visible
         lastTop = max(0, min(y, last))
+        wantedTop = lastTop
         if y >= last - 0.5 {
             if let file { return controller.scrollMappedFile(toLine: file.lineCount - 1) }
             if let editor { return editor.scrollToFraction(1) }

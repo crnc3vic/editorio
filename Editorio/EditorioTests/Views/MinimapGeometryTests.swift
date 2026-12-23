@@ -48,6 +48,16 @@ final class MinimapGeometryTests: XCTestCase {
         }
     }
 
+    /// The same on a Retina screen: the text still moves by whole points, the box by half points.
+    func test_pixels_areThoseMeasured_onRetina() {
+        for (top, offset, box, bottom): (CGFloat, CGFloat, CGFloat, CGFloat) in [
+            (3_000, 397, 3, 112), (3_350, 444, 2.5, 111.5), (4_985, 660, 4.5, 113.5), (18_086, 2_397, 14.5, 123.5), (18_880, 2_502, 15.5, 124)
+        ] {
+            let shown = MinimapGeometry(documentHeight: 60_003 * 15 + 1, lineHeight: 15, viewportTop: top, viewportHeight: 816, stripHeight: 816, pixel: 0.5)
+            XCTAssertEqual([shown.offset, shown.boxTop, shown.boxBottom], [offset, box, bottom], "at \(top)")
+        }
+    }
+
     func test_textThatFitsOnTheStrip_staysWhereItIs() {
         let shown = geometry(rows: 200, top: 200 * 17 - 816)
         XCTAssertEqual(shown.offset, 0)

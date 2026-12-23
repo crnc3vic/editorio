@@ -32,8 +32,8 @@ struct MinimapGeometry: Equatable {
     private var maxTop: CGFloat { max(0, documentHeight - viewportHeight) }
     private var fraction: CGFloat { maxTop > 0 ? min(1, max(0, viewportTop / maxTop)) : 0 }
 
-    /// How far the text has moved up under the strip, in whole pixels.
-    var offset: CGFloat { (max(0, contentHeight - stripHeight) * fraction / pixel + 0.001).rounded(.down) * pixel }
+    /// How far the text has moved up under the strip, in whole points on every screen.
+    var offset: CGFloat { (max(0, contentHeight - stripHeight) * fraction + 0.001).rounded(.down) }
 
     /// The box over the part that the editor shows. It keeps its height at the end of a short text.
     var boxHeight: CGFloat { viewportHeight * scale }

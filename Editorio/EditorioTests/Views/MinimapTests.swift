@@ -219,7 +219,7 @@ final class MinimapTests: XCTestCase {
             XCTAssertTrue(wait { _ = minimap.canvas(); return (minimap.geometry?.contentHeight ?? 0) > 5_000 }, "\(mode)")
             let first = try XCTUnwrap(minimap.geometry), scroll = try XCTUnwrap(minimap.source?.scrollView)
             let text = try XCTUnwrap(scroll.documentView as? NSTextView), width = text.textContainer!.size.width
-            var last: CGFloat = -1
+            var last: CGFloat = -1, lastLine = 0
             for step in 0..<150 {
                 let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: step < 100 ? (mode == .source ? -4_000 : -900) : -260, wheel2: 0, wheel3: 0)!
                 scroll.scrollWheel(with: NSEvent(cgEvent: wheel)!)
@@ -229,8 +229,12 @@ final class MinimapTests: XCTestCase {
                 XCTAssertEqual(shown.contentHeight, first.contentHeight, "\(mode), step \(step)")
                 XCTAssertEqual(shown.boxHeight, first.boxHeight)
                 XCTAssertEqual(text.textContainer!.size.width, width, "\(mode), step \(step): the text wraps anew")
-                XCTAssertGreaterThanOrEqual(shown.viewportTop, last - 1, "\(mode), step \(step): the text went down, the minimap up")
-                last = shown.viewportTop
+                // TextKit may put the text itself back a little while it still guesses heights.
+                let line = MinimapTopLine.read(text, clip: scroll.contentView.bounds)?.offset ?? lastLine
+                if line >= lastLine {
+                    XCTAssertGreaterThanOrEqual(shown.viewportTop, last - 1, "\(mode), step \(step): the text went down, the minimap up")
+                }
+                (last, lastLine) = (shown.viewportTop, line)
             }
             XCTAssertGreaterThan(last, 50_000, "\(mode): the text has scrolled")
         }
@@ -251,6 +255,20 @@ final class MinimapTests: XCTestCase {
                 XCTAssertTrue(wait(3) { _ = minimap.canvas(); return abs(minimap.geometry!.viewportTop - wanted) <= 2 * shown.lineHeight },
                               "\(mode) at \(y): \(minimap.geometry!.viewportTop), wanted \(wanted)")
             }
+        }
+    }
+
+    /// Emoji make a row higher than the plain one. The strip still shows the exact place that the press asked for.
+    func test_press_isExact_whereRowsAreHigher() throws {
+        let minimap = try open(String(repeating: "Words and 😀 more words.\n", count: 8_000))
+        for y: CGFloat in [300, 411] {
+            let shown = try XCTUnwrap(minimap.geometry)
+            let wanted = shown.top(centring: ((shown.documentY(atStripY: y) / shown.lineHeight).rounded(.down) + 0.5) * shown.lineHeight)
+            minimap.press(at: y)
+            minimap.release()
+            wait(0.5) { false }
+            _ = minimap.canvas()
+            XCTAssertEqual(try XCTUnwrap(minimap.geometry).viewportTop, wanted, accuracy: 0.001, "at \(y)")
         }
     }
 

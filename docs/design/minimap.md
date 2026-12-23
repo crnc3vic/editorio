@@ -27,9 +27,10 @@ changes its size while the text scrolls.
 
 `fraction` is the scroll position from 0 to 1.
 
-- The text moves up by `fraction × (text height − strip height)`, in strip points, rounded down to a pixel.
+- The text moves up by `fraction × (text height − strip height)`, in strip points, rounded down to a whole point
+  on every screen.
 - The box covers the rows that the editor shows, where the strip has them: from `top × scale − shift`,
-  each edge at the nearest pixel. So it goes from the top of the strip to its bottom, or to the end of a short text.
+  each edge at the nearest pixel of the screen. So it goes from the top of the strip to its bottom, or to the end of a short text.
 
 ## Drawing
 
