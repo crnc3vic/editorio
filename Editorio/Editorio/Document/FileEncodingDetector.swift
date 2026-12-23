@@ -115,13 +115,10 @@ enum FileEncodingDetector {
     /// `.alwaysMapped` avoids a redundant copy of the file bytes.
     static func decodeFile(at url: URL) throws -> (content: String, encoding: String.Encoding) {
         let data = try Data(contentsOf: url, options: .alwaysMapped)
-        if let result = decode(data) { return result }
-
-        // Last resort: let Foundation try, and surface its error if it
-        // cannot manage either.
-        var usedEncoding: String.Encoding = .utf8
-        let content = try String(contentsOf: url, usedEncoding: &usedEncoding)
-        return (content, usedEncoding)
+        guard let result = decode(data) else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url, NSFilePathErrorKey: url.path])
+        }
+        return result
     }
 
     // MARK: - Strategies
