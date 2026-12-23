@@ -425,7 +425,7 @@ extension SourceViewController {
             // The view goes there by the model of the new part. Until TextKit has laid it out, the
             // view stood where the old part was, and a load for that place moved the caret's line.
             mappedScrollTarget = target
-            mappedScrollColumn = caret - (editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) ?? caret)
+            mappedScrollColumn = (caret - (editor.contentLineIndex?.startOffset(forLine: target - window.lowerBound) ?? caret), 0)
             continueMappedScroll()
             if recheck { recheckLanding(editor, line: line, column: column, length: length, target: target) }
         } else {

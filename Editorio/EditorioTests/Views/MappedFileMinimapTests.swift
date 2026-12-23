@@ -113,6 +113,9 @@ final class MappedFileMinimapTests: XCTestCase {
             XCTAssertTrue(wait { source.mappedScrollTarget == nil && abs(Double(topLine(source) ?? -1) - line) < 100 },
                           "at \(part) the top line is \(topLine(source) ?? -1), wanted \(Int(line))")
             XCTAssertEqual(topRow(minimap), topLine(source), "the minimap shows the place of the text")
+            let shown = try XCTUnwrap(minimap.geometry)
+            XCTAssertEqual(shown.viewportTop / shown.lineHeight, part * (shown.documentHeight - shown.viewportHeight) / shown.lineHeight, accuracy: 0.1,
+                           "a drag stops inside a row too")
         }
         minimap.release()
     }

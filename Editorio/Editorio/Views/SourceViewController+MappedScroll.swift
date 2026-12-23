@@ -28,12 +28,13 @@ extension SourceViewController {
         return topMappedLine(atOffset: SplitAnchorScroll.topVisibleOffset(in: pane.documentView, scrollView: pane.scrollView, exact: true))
     }
 
-    /// Puts a 0-based file line at the top of the view, or a character in it. During a drag the calls
+    /// Puts a 0-based file line at the top of the view, or a character in it, with
+    /// `hidden` points of its row above the view. During a drag the calls
     /// come faster than the file loads: the newest line wins.
-    func scrollMappedFile(toLine line: Int, column: Int? = nil) {
+    func scrollMappedFile(toLine line: Int, column: Int? = nil, hidden: CGFloat = 0) {
         guard let mmap = windowedMMapFile else { return }
         mappedScrollTarget = max(0, min(line, mmap.lineCount - 1))
-        mappedScrollColumn = column
+        mappedScrollColumn = column.map { ($0, hidden) }
         mappedDrags &+= 1
         continueMappedScroll()
     }
@@ -49,7 +50,7 @@ extension SourceViewController {
             mappedScrollTarget = nil
             return editor.republishScrollPosition()
         }
-        placeMappedLine(target, offset: offset + (mappedScrollColumn ?? 0),
+        placeMappedLine(target, offset: offset + (mappedScrollColumn?.offset ?? 0),
                         isLast: mappedScrollColumn == nil && target == mmap.lineCount - 1, triesLeft: 40)
     }
 
@@ -73,7 +74,7 @@ extension SourceViewController {
         }
         if isLast {
             geometry.scrollToDocumentEnd()
-        } else {
+        } else if !geometry.scroll(toOffset: offset, hidden: mappedScrollColumn?.hidden ?? 0) {
             SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: offset)
         }
         let drags = mappedDrags

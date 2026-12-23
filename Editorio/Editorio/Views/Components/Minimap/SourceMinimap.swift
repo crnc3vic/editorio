@@ -254,7 +254,7 @@ final class SourceMinimap: MinimapSource {
         if let file {
             guard let line = file.line(containingByteOffset: start.unit * fileUnitLength), let first = unit(ofFileLine: line) else { return }
             let lineStart = index.row(containingUnit: first, in: text).utf16
-            return controller.scrollMappedFile(toLine: line, column: start.utf16 - lineStart)
+            return controller.scrollMappedFile(toLine: line, column: start.utf16 - lineStart, hidden: (row - CGFloat(whole)) * lineHeight)
         }
         if let editor {
             if editor.scrollGeometry?.scroll(toOffset: start.utf16, hidden: (row - CGFloat(whole)) * lineHeight) == true { return }
