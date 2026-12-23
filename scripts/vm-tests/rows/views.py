@@ -87,6 +87,7 @@ def panes(app):
 
 @each({"small": None, "2MB": BIG}, "views", "Side by side, both panes scroll together ({})")
 def split_scroll(app, name):
+    turns = 80 if name else 15  # far, but not to the end, where the second pane has no way left to go
     if name is None:
         name = app.write("note.md", SECTIONS)
     app.open_preview(name)
@@ -95,12 +96,12 @@ def split_scroll(app, name):
 
     def numbers(area):
         return [int(found) for found in re.findall(r"(?:Part|Section) (\d+)", area.read(*area.visible))]
-    app.wheel(source, 5, times=80)
+    app.wheel(source, 5, times=turns)
     settle(lambda: (source.visible, preview.visible))
     left, right = numbers(source), numbers(preview)
     check(left and left[0] > 3, f"the source did not scroll ({left[:3]})")
     check(set(left) & set(right), f"the source shows {left[:5]}, the preview {right[:5]}")
-    app.wheel(preview, 5, times=80)
+    app.wheel(preview, 5, times=turns)
     settle(lambda: (source.visible, preview.visible))
     left2, right2 = numbers(source), numbers(preview)
     check(right2 and right2[0] > right[0], "the preview did not scroll")
