@@ -2410,7 +2410,7 @@ class SourceViewController: NSViewController {
     private(set) var isWindowSliding = false
     /// The file line on its way to the top of the view; a jump also gives the column to show.
     var mappedScrollTarget: Int? { didSet { mappedScrollColumn = nil } }
-    var mappedScrollColumn: (offset: Int, hidden: CGFloat)?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0  // N5r (see windowDidLoad)
+    var mappedScrollColumn: (offset: Int, hidden: CGFloat)?, windowJustLoaded = false, windowLoadGeneration: UInt64 = 0, windowRequest: UInt64 = 0, mappedDrags: UInt64 = 0, slideRetries = 0  // N5r (see windowDidLoad)
 
     /// Slide the resident window so `line` becomes visible, for find
     /// navigation (UX-01). Unlike `checkWindowSlide` this is not scroll-driven:
@@ -2462,9 +2462,16 @@ class SourceViewController: NSViewController {
         let overscan = MemoryMappedTextFile.overscanLines
 
         // The line at the top. The fraction is one of wrapped rows: with long lines on one side it is
-        // thousands of lines off, and the part loaded for it would not hold the reader's line.
-        let viewingLine = self.topMappedLine
-            ?? loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
+        // thousands of lines off, and the part loaded for it would not hold the reader's line. So a view
+        // that has no text at its top for a moment is asked again, up to a second.
+        let topLine = topMappedLine
+        if topLine == nil, slideRetries < 20 {
+            slideRetries += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.largeFileEditor?.republishScrollPosition() }
+            return
+        }
+        slideRetries = 0
+        let viewingLine = topLine ?? loadedRange.lowerBound + Int(scrollFraction * CGFloat(loadedRange.count))
 
         // Check if we're near the bottom of the loaded window.
         let nearBottom = viewingLine > (loadedRange.upperBound - overscan)

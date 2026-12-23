@@ -46,6 +46,7 @@ final class MappedFileMinimapTests: XCTestCase {
         super.tearDown()
     }
 
+    @discardableResult
     private func wait(_ timeout: TimeInterval = 10, until condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -134,6 +135,25 @@ final class MappedFileMinimapTests: XCTestCase {
             _ = minimap.canvas()
             XCTAssertEqual(try XCTUnwrap(minimap.geometry).viewportTop, wanted, accuracy: 1, "at \(y)")
         }
+    }
+
+    /// For a moment after a jump the view can have no text at its top. The app then guessed the line from
+    /// the scroll position, thousands of lines off, and loaded the part of the file around the guess.
+    func test_viewWithoutTextAtItsTop_loadsNoOtherPart() throws {
+        let (minimap, source) = try openFile()
+        minimap.press(at: 300)
+        minimap.release()
+        XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) != nil }, "precondition")
+        wait(1.2) { !source.windowJustLoaded }
+        let line = topLine(source), part = source.windowedLoadedRange
+        let editor = try XCTUnwrap(source.largeFileEditor), clip = editor.editorScrollView.contentView, place = clip.bounds.origin
+        clip.setBoundsOrigin(NSPoint(x: place.x, y: place.y + 6_000))
+        XCTAssertNil(source.topMappedLine, "precondition: nothing is laid out there")
+        editor.onScrollChange?(0.95, 0.01)
+        clip.setBoundsOrigin(place)
+        wait(1.5) { source.windowedLoadedRange != part }
+        XCTAssertEqual(source.windowedLoadedRange, part)
+        XCTAssertEqual(topLine(source), line)
     }
 
     /// The move to the start of the file has a second step a second later.
