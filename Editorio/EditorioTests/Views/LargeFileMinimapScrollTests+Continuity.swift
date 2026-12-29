@@ -234,4 +234,32 @@ extension LargeFileMinimapScrollTests {
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)
         RunLoop.main.run(until: Date().addingTimeInterval(0.03))
     }
+
+    /// T24: on a slow machine the model of a large file comes seconds after the load, and a jump can be
+    /// faster. TextKit put its text at its own estimates, here below the modelled end: the shorter
+    /// frame must not take the reader along.
+    func test_T24_jumpBeforeTheModel_staysWhenTheModelArrives() throws {
+        let long = String(repeating: "word ", count: 420)
+        let lines = (0..<2_700).map { "M\($0) " + ($0 < 2_600 ? long : "short") }
+        let text = lines.joined(separator: "\n")
+        let target = lines[..<2_590].reduce(0) { $0 + ($1 as NSString).length + 1 }
+        let (window, editor, _) = makeWindowedEditor(sections: 0, text: text)
+        defer { window.orderOut(nil) }
+        let geometry = try XCTUnwrap(editor.scrollGeometry)
+        let clip = editor.editorScrollView.contentView
+
+        geometry.contentDidReset(text)  // the new model waits for the next turn of the run loop
+        SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: target)
+        editor.layoutSubtreeIfNeeded()
+        XCTAssertNil(geometry.documentHeight, "precondition: no model yet")
+        XCTAssertNil(geometry.widthAnchor, "precondition: no width change keeps the line")
+        XCTAssertEqual(topChar(editor), target, "precondition: the jump")
+        let bottom = clip.bounds.maxY
+
+        let deadline = Date().addingTimeInterval(20)
+        while geometry.documentHeight == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertGreaterThan(bottom, try XCTUnwrap(geometry.paddedModelHeight), "precondition: below the modelled end")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(topChar(editor), target)
+    }
 }
