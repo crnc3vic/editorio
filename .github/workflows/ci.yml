@@ -10,34 +10,35 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  rust:
-    name: Rust core
+  # One job, so that a run needs one macOS runner: GitHub is often short of them, and
+  # cancels a job that gets none within 15 minutes.
+  test:
+    name: Build and test
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchain
         working-directory: EditorioCore
-        run: rustup show && rustup component add rustfmt clippy
+        run: |
+          rustup show
+          rustup component add rustfmt clippy
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Format
         working-directory: EditorioCore
         run: cargo fmt --check
       - name: Lint
         working-directory: EditorioCore
         run: cargo clippy --all-targets -- -D warnings
-      - name: Test
+      - name: Test Rust core
         working-directory: EditorioCore
         run: cargo test
-
-  app:
-    name: Build and test app
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
       - name: Build Rust core
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          ./EditorioCore/build.sh
+        run: ./EditorioCore/build.sh
       - name: Build and test Editorio
         env:
           # Wall-clock performance budgets are skipped on shared runners.
@@ -45,4 +46,15 @@ jobs:
         run: |
           xcodebuild -project Editorio/Editorio.xcodeproj -scheme Editorio \
             -configuration Debug -destination 'platform=macOS' \
+            -resultBundlePath "$RUNNER_TEMP/Editorio.xcresult" \
             CODE_SIGNING_ALLOWED=NO test
+      - name: Keep the test results and crash reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            ${{ runner.temp }}/Editorio.xcresult
+            ~/Library/Logs/DiagnosticReports/Editorio*
+          if-no-files-found: ignore
+          retention-days: 14
