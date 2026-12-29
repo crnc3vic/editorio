@@ -109,12 +109,21 @@ class PrintableMarkdownView: NSTextView {
     /// NSTextView's default implementation already avoids mid-line breaks.
     /// This override additionally checks whether a page break would fall right after
     /// a heading and pushes the heading to the next page instead.
+    ///
+    /// A PDF export asks from the print thread. `NSTextView` belongs to the main thread, which stays
+    /// free during the export, so the answer comes from there.
     override func adjustPageHeightNew(
         _ newBottom: UnsafeMutablePointer<CGFloat>,
         top oldTop: CGFloat,
         bottom oldBottom: CGFloat,
         limit bottomLimit: CGFloat
     ) {
+        guard Thread.isMainThread else {
+            return DispatchQueue.main.sync {  // PRINT-THREAD-ASKS-MAIN: main never waits for the print thread
+                adjustPageHeightNew(newBottom, top: oldTop, bottom: oldBottom, limit: bottomLimit)
+            }
+        }
+
         // Let NSTextView do its line-level adjustment first
         super.adjustPageHeightNew(newBottom, top: oldTop, bottom: oldBottom, limit: bottomLimit)
 

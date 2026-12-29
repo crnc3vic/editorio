@@ -102,9 +102,12 @@ final class ArchitectureBannedAPITests: XCTestCase {
 
     func test_noDispatchMainSync() throws {
         let count = try grepProductionSources(
-            regex: #"DispatchQueue\.main\.sync\b"#
+            regex: #"DispatchQueue\.main\.sync\b"#,
+            excludePatterns: ["// PRINT-THREAD-ASKS-MAIN"]
         )
         XCTAssertEqual(count, 0, "DispatchQueue.main.sync is forbidden in production sources.")
+        // AppKit asks for each page break from its print thread, and only the main thread can answer.
+        XCTAssertEqual(try grepProductionSources(regex: "// PRINT-THREAD-ASKS-MAIN"), 1, "the one exception")
     }
 
     // MARK: - Test 5 — Task { … }.value synchronous wait forbidden

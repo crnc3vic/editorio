@@ -158,10 +158,12 @@ final class PerformanceBannedAPITests: XCTestCase {
     // MARK: - Test 17c: DispatchQueue.main.sync — strict zero
 
     /// `DispatchQueue.main.sync` from a background thread is a deadlock
-    /// hazard and not used anywhere in production sources today.
+    /// hazard. The one exception, checked in `ArchitectureBannedAPITests`, is the print thread
+    /// of a PDF export: the main thread never waits for it.
     func test_17c_noDispatchMainSync() throws {
         let count = try grepProductionSources(
-            regex: #"DispatchQueue\.main\.sync\b"#
+            regex: #"DispatchQueue\.main\.sync\b"#,
+            excludePatterns: ["// PRINT-THREAD-ASKS-MAIN"]
         )
         XCTAssertEqual(count, 0, "DispatchQueue.main.sync is forbidden in production sources")
     }
