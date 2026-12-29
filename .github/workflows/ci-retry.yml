@@ -25,7 +25,16 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
+          # Runs of one branch cancel each other: an old run that starts again would stop the newest one.
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" \
+            -f branch="$BRANCH" -f per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN" ]; then
+            echo "A newer run exists: nothing to repeat."
+            exit 0
+          fi
           jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
             --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id')
           for job in $jobs; do
@@ -35,4 +44,4 @@ jobs:
               exit 0
             fi
           done
-          echo "A runner took the job, or a newer push replaced the run: nothing to repeat."
+          echo "A runner took the job, or the run was cancelled: nothing to repeat."
