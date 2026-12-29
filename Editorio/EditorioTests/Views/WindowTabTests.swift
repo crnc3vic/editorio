@@ -6,6 +6,7 @@
 //
 
 @testable import Editorio
+import PDFKit
 import XCTest
 
 final class WindowTabTests: WindowTestCase {
@@ -173,6 +174,33 @@ final class WindowTabTests: WindowTestCase {
         wait("the PDF") { isWritten != nil }
         XCTAssertEqual(isWritten, true)
         XCTAssertGreaterThan((try? Data(contentsOf: url))?.count ?? 0, 5_000)
+    }
+
+    /// The export cuts its pages from the print thread: the same pages as a print on the main thread.
+    func test_pdf_hasThePagesOfAPrint() throws {
+        let rows = (0..<60).map { "| row \($0) | " + String(repeating: "words in a cell ", count: $0 % 7 + 1) + "|\n" }.joined()
+        let part = (0..<30).map { "## Heading \($0)\n\n" + String(repeating: "Words that fill a line. ", count: $0 % 9 * 4 + 1) + "\n\n> a quote\n\n" }.joined()
+        try open("# Title\n\n" + part + "| a | b |\n|---|---|\n" + rows + "\n" + part)
+        func info(_ name: String) -> NSPrintInfo {
+            let info = NSPrintInfo()
+            info.jobDisposition = .save
+            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = folder.appendingPathComponent(name)
+            return info
+        }
+        func pages(_ name: String) -> [String] {
+            let pdf = PDFDocument(url: folder.appendingPathComponent(name))
+            return (0..<(pdf?.pageCount ?? 0)).map { pdf?.page(at: $0)?.string ?? "" }
+        }
+        var isWritten: Bool?
+        PDFExport(document, in: controller.window!).write(info("export.pdf")) { isWritten = $0 }
+        wait("the PDF") { isWritten != nil }
+        let view = document.makePrintView(for: info("print.pdf"))
+        view.layOutAll()
+        let operation = document.printOperation(of: view, info: info("print.pdf"))
+        (operation.showsPrintPanel, operation.showsProgressPanel) = (false, false)
+        XCTAssertTrue(operation.run())
+        XCTAssertGreaterThan(pages("print.pdf").count, 4, "precondition: several pages")
+        XCTAssertEqual(pages("export.pdf"), pages("print.pdf"))
     }
 
     func test_guideNobodyWroteIn_leavesNoRecovery() throws {
