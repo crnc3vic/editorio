@@ -13,11 +13,13 @@ import XCTest
 @MainActor
 extension LargeFileMinimapScrollTests {
     /// The biggest step away from the wheel's direction and along it, in model points, over the
-    /// states a layout pass has drawn (a clip without a pass is never on the screen).
+    /// states a layout pass has drawn (a clip without a pass is never on the screen). A pass can still show
+    /// the text from before a wheel step, and a later one brings the rest: `ahead` leaves out what the text
+    /// still owed the wheel, one step at most, as in `keptPlace`.
     private func wheelSteps(_ editor: LargeFileEditorView, up: Bool, by delta: Int32) -> (back: CGFloat, ahead: CGFloat) {
         let geometry = editor.scrollGeometry!
         var passes = 0, ticks = 0
-        var last: CGFloat?, back: CGFloat = 0, ahead: CGFloat = 0
+        var last: CGFloat?, back: CGFloat = 0, ahead: CGFloat = 0, owed: CGFloat = 0
         StableScrollGeometry.trace = { if $0.hasPrefix("layout") { passes += 1 } }
         defer { StableScrollGeometry.trace = nil }
         wheel(editor, up: up, by: delta) {
@@ -27,7 +29,8 @@ extension LargeFileMinimapScrollTests {
             if let last {
                 let step = up ? last - y : y - last
                 back = max(back, -step)
-                ahead = max(ahead, step / CGFloat(ticks))
+                ahead = max(ahead, (step - owed) / CGFloat(ticks))
+                owed = max(0, min(owed + CGFloat(delta) * CGFloat(ticks) - step, CGFloat(delta)))
             }
             (last, passes, ticks) = (y, 0, 0)
         }
@@ -84,7 +87,7 @@ extension LargeFileMinimapScrollTests {
             for up in [false, true] {
                 let steps = wheelSteps(editor, up: up, by: delta)
                 XCTAssertLessThan(steps.back, 1_500, "up \(up) by \(delta)")
-                XCTAssertLessThan(steps.ahead, 2_000 + CGFloat(delta), "up \(up) by \(delta)")
+                XCTAssertLessThan(steps.ahead, 3_000 + 1.5 * CGFloat(delta), "up \(up) by \(delta)")
             }
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))

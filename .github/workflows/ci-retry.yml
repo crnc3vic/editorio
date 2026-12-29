@@ -1,0 +1,38 @@
+# GitHub cancels a job that gets no macOS runner within 15 minutes, and the run then counts as failed
+# although nothing was tested. This starts such a run again, at most four times. A run whose steps ran
+# is never repeated: a failed test stays failed.
+name: Retry CI without a runner
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      contains(fromJSON('["cancelled", "failure"]'), github.event.workflow_run.conclusion)
+      && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run again if no runner took the job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id')
+          for job in $jobs; do
+            if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' \
+              | grep -q "not acquired by Runner"; then
+              gh run rerun "$RUN" --repo "$REPO" --failed
+              exit 0
+            fi
+          done
+          echo "A runner took the job, or a newer push replaced the run: nothing to repeat."
