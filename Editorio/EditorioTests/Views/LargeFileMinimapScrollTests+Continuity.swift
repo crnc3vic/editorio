@@ -262,4 +262,33 @@ extension LargeFileMinimapScrollTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         XCTAssertEqual(topChar(editor), target)
     }
+
+    /// T25: in a wider pane the text is shorter. The frame gets shorter with it under a reader who
+    /// scrolled to the end, and leaves no empty pages below the text.
+    func test_T25_widerPaneAtTheEnd_leavesNoEmptyPages() throws {
+        let text = (0..<3_000).map { "M\($0) " + String(repeating: "word ", count: 50) }.joined(separator: "\n")
+        let (window, editor, _) = makeWindowedEditor(sections: 0, text: text)
+        defer { window.orderOut(nil) }
+        let geometry = try XCTUnwrap(editor.scrollGeometry)
+        window.setContentSize(NSSize(width: 500, height: 700))
+        let narrow = try XCTUnwrap(geometry.paddedModelHeight)
+        waitForModel(geometry) { $0 > narrow * 1.2 }
+        wheel(editor, up: false, by: 4_000)
+        let clip = editor.editorScrollView.contentView
+        XCTAssertEqual(clip.bounds.maxY, editor.editorView.frame.height, accuracy: 1, "precondition: at the end")
+
+        window.setContentSize(NSSize(width: 1_400, height: 700))
+        waitForModel(geometry) { $0 < narrow }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let model = try XCTUnwrap(geometry.paddedModelHeight)
+        XCTAssertLessThan(model, narrow, "precondition: the model of the wider pane")
+        XCTAssertLessThan(editor.editorView.frame.height, model * 1.25)
+    }
+
+    private func waitForModel(_ geometry: StableScrollGeometry, until isNew: (CGFloat) -> Bool) {
+        let deadline = Date().addingTimeInterval(20)
+        while !(geometry.paddedModelHeight.map(isNew) ?? false), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
 }
