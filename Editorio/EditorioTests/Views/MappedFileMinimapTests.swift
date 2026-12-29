@@ -266,6 +266,7 @@ final class MappedFileMinimapTests: XCTestCase {
     }
 
     /// Long lines above the reader and short ones below: the scroll fraction is far from the line.
+    @MainActor
     func test_unevenLines_loadOnce() throws {
         let long = String(repeating: "word ", count: 420)
         try replaceFile(lines: 90_000) { $0 < 26_000 ? long : "short" }
@@ -273,7 +274,10 @@ final class MappedFileMinimapTests: XCTestCase {
         source.scrollMappedFile(toLine: 25_900)
         XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 25_900 }, "\(topLine(source) ?? -1)")
         var loads = 0
-        XCTAssertFalse(wait(4) { if source.isWindowSliding { loads += 1 }; return loads > 0 }, "loads with no input")
+        let countLoads = { if source.isWindowSliding { loads += 1 } }
+        // On a slow machine the document height comes seconds after the jump.
+        XCTAssertTrue(wait(60) { countLoads(); return source.largeFileEditor?.scrollGeometry?.documentHeight != nil })
+        XCTAssertFalse(wait(4) { countLoads(); return loads > 0 }, "loads with no input")
         XCTAssertEqual(topLine(source), 25_900)
     }
 

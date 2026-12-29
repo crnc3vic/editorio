@@ -61,7 +61,7 @@ from Wikipedia and Omniglot. Korean with Hanja shows Article 1 of the constituti
 
 <!-- table: written by generate.py -->
 
-301 files, 1.8 MB in git, 663.6 MB in all.
+302 files, 1.8 MB in git, 717.0 MB in all.
 
 ### Stress files
 
@@ -359,6 +359,7 @@ Files at, just below and just above a limit in the code.
 | `mapped-russian.md` | 51.0 MB | no | 51 MB of Russian, mapped into memory, with a character over the 8192nd byte. | source, minimap, find, go to line, autosave, live reload |
 | `mapped-crlf.md` | 51.0 MB | no | 51 MB with CRLF, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
 | `mapped-cr.md` | 51.0 MB | no | 51 MB with CR alone, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
+| `mapped-long-then-short.md` | 53.4 MB | no | 26,000 lines of 2,100 characters, then 64,000 short ones, mapped into memory: the real height is far from an estimate. | source, minimap, find, go to line, autosave, live reload |
 | `mapped-50001-lines.md` | 51.1 MB | no | 50,001 numbered lines in 51 MB, mapped into memory: one line more than the app loads at once. | source, minimap, find, go to line, autosave, live reload |
 | `mapped-latin-1.md` | 51.0 MB | no | 51 MB of Latin-1, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |
 | `mapped-utf-16.md` | 51.0 MB | no | 51 MB of UTF-16 LE, mapped into memory. | source, minimap, find, go to line, copy, autosave, live reload |

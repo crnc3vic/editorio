@@ -154,6 +154,10 @@ add("limits/mapped-russian.md", lambda: over_the_border(repeated("russian"), 819
     "51 MB of Russian, mapped into memory, with a character over the 8192nd byte.", LARGE)
 add("limits/mapped-crlf.md", lambda: repeated("english", lambda t: t.replace("\n", "\r\n")), "51 MB with CRLF, mapped into memory.", LARGE + ["copy"])
 add("limits/mapped-cr.md", lambda: repeated("english", lambda t: t.replace("\n", "\r")), "51 MB with CR alone, mapped into memory.", LARGE + ["copy"])
+add("limits/mapped-long-then-short.md", lambda: "".join(
+    f"line {i} " + ("word " * 420 if i <= 26_000 else "short") + "\n" for i in range(1, 90_001)),
+    "26,000 lines of 2,100 characters, then 64,000 short ones, mapped into memory: the real height is far from an estimate.",
+    LARGE)
 add("limits/mapped-50001-lines.md", lambda: "".join(f"line {i} ".ljust(1070, "x") + "\n" for i in range(1, 50_002)),
     "50,001 numbered lines in 51 MB, mapped into memory: one line more than the app loads at once.", LARGE)
 add("limits/mapped-latin-1.md", lambda: one_byte("french", "iso-8859-1"), "51 MB of Latin-1, mapped into memory.", BYTES + LARGE[1:4],

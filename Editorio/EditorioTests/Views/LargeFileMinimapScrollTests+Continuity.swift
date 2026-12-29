@@ -234,4 +234,61 @@ extension LargeFileMinimapScrollTests {
         editor.editorScrollView.scrollWheel(with: NSEvent(cgEvent: event)!)
         RunLoop.main.run(until: Date().addingTimeInterval(0.03))
     }
+
+    /// T24: on a slow machine the model of a large file comes seconds after the load, and a jump can be
+    /// faster. TextKit put its text at its own estimates, here below the modelled end: the shorter
+    /// frame must not take the reader along.
+    func test_T24_jumpBeforeTheModel_staysWhenTheModelArrives() throws {
+        let long = String(repeating: "word ", count: 420)
+        let lines = (0..<2_700).map { "M\($0) " + ($0 < 2_600 ? long : "short") }
+        let text = lines.joined(separator: "\n")
+        let target = lines[..<2_590].reduce(0) { $0 + ($1 as NSString).length + 1 }
+        let (window, editor, _) = makeWindowedEditor(sections: 0, text: text)
+        defer { window.orderOut(nil) }
+        let geometry = try XCTUnwrap(editor.scrollGeometry)
+        let clip = editor.editorScrollView.contentView
+
+        geometry.contentDidReset(text)  // the new model waits for the next turn of the run loop
+        SplitAnchorScroll.scroll(editor.editorScrollView, documentView: editor.editorView, toOffset: target)
+        editor.layoutSubtreeIfNeeded()
+        XCTAssertNil(geometry.documentHeight, "precondition: no model yet")
+        XCTAssertNil(geometry.widthAnchor, "precondition: no width change keeps the line")
+        XCTAssertEqual(topChar(editor), target, "precondition: the jump")
+        let bottom = clip.bounds.maxY
+
+        let deadline = Date().addingTimeInterval(20)
+        while geometry.documentHeight == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertGreaterThan(bottom, try XCTUnwrap(geometry.paddedModelHeight), "precondition: below the modelled end")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(topChar(editor), target)
+    }
+
+    /// T25: in a wider pane the text is shorter. The frame gets shorter with it under a reader who
+    /// scrolled to the end, and leaves no empty pages below the text.
+    func test_T25_widerPaneAtTheEnd_leavesNoEmptyPages() throws {
+        let text = (0..<3_000).map { "M\($0) " + String(repeating: "word ", count: 50) }.joined(separator: "\n")
+        let (window, editor, _) = makeWindowedEditor(sections: 0, text: text)
+        defer { window.orderOut(nil) }
+        let geometry = try XCTUnwrap(editor.scrollGeometry)
+        window.setContentSize(NSSize(width: 500, height: 700))
+        let narrow = try XCTUnwrap(geometry.paddedModelHeight)
+        waitForModel(geometry) { $0 > narrow * 1.2 }
+        wheel(editor, up: false, by: 4_000)
+        let clip = editor.editorScrollView.contentView
+        XCTAssertEqual(clip.bounds.maxY, editor.editorView.frame.height, accuracy: 1, "precondition: at the end")
+
+        window.setContentSize(NSSize(width: 1_400, height: 700))
+        waitForModel(geometry) { $0 < narrow }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let model = try XCTUnwrap(geometry.paddedModelHeight)
+        XCTAssertLessThan(model, narrow, "precondition: the model of the wider pane")
+        XCTAssertLessThan(editor.editorView.frame.height, model * 1.25)
+    }
+
+    private func waitForModel(_ geometry: StableScrollGeometry, until isNew: (CGFloat) -> Bool) {
+        let deadline = Date().addingTimeInterval(20)
+        while !(geometry.paddedModelHeight.map(isNew) ?? false), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+    }
 }

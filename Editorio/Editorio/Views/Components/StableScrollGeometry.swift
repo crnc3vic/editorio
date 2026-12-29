@@ -235,7 +235,7 @@ final class StableScrollGeometry {
         model = built
         isRebuilding = pendingRebuild != nil  // a build that a later change has already made old
         readerPlace = nil  // the old model's y: the next pass reads it in this one
-        applyHeight()
+        applyModelHeight()
         restoreWidthAnchor(final: true)  // same wrap: nothing moves, the anchor ends
         textView?.needsLayout = true  // the end, if laid out, corrects the new height
     }
@@ -257,6 +257,18 @@ final class StableScrollGeometry {
         }
         withPlacing { textView.setFrameSize(textView.frame.size) }  // a clamp of the clip is not a scroll
         onHeightChange?()
+    }
+
+    /// `applyHeight` for a new model. Until it came, TextKit laid the text out at its own estimates, and
+    /// the reader can be below the modelled end: the frame grows there instead of moving them up. Not at
+    /// the frame bottom, where a wider pane needs the shorter frame.
+    private func applyModelHeight() {
+        guard let textView, let clip = scrollView?.contentView else { return }
+        let y = clip.bounds.minY, isAtEnd = clip.bounds.maxY >= textView.frame.height - 0.5
+        applyHeight()
+        guard !isAtEnd, y - clip.bounds.minY >= 0.5,
+              widthAnchor == nil, pendingTarget == nil, !wantsEnd else { return }  // these place the text themselves
+        setClip(y)
     }
 
     /// Grow the frame so `bottom` fits (TextKit lays text out past the model).
@@ -383,7 +395,7 @@ final class StableScrollGeometry {
         }
         if best < .greatestFiniteMagnitude {
             rowHeight = best
-            applyHeight()
+            applyModelHeight()
         }
     }
 
