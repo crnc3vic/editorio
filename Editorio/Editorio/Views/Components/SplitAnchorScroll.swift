@@ -166,8 +166,9 @@ enum SplitAnchorScroll {
               let viewportRange = layoutManager.textViewportLayoutController.viewportRange
         else { return nil }
         let docStart = contentManager.documentRange.location
-        // Fragment frames are in layout coordinates: drop the container inset.
-        let clipTop = scrollView.contentView.bounds.origin.y - textView.textContainerOrigin.y
+        // Fragment frames are in layout coordinates: drop the container inset. A jump stops at the full
+        // point above its line: a row with less than one point in view is not the top one.
+        let clipTop = scrollView.contentView.bounds.origin.y - textView.textContainerOrigin.y + 1
         var found: Int?
         layoutManager.enumerateTextLayoutFragments(from: viewportRange.location, options: []) { fragment in
             let frame = fragment.layoutFragmentFrame
