@@ -36,6 +36,7 @@ __pycache__/
 /limits/mapped-russian.md
 /limits/mapped-crlf.md
 /limits/mapped-cr.md
+/limits/mapped-long-then-short.md
 /limits/mapped-50001-lines.md
 /limits/mapped-latin-1.md
 /limits/mapped-utf-16.md
