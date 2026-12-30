@@ -253,14 +253,23 @@ final class MappedFileMinimapTests: XCTestCase {
 
     /// A log with progress output: a lone CR ends a line for the editor, not for the file.
     /// The place kept during a scroll was then past the end of the file, and the app stopped.
+    @MainActor
     func test_loneCRs_keepThePlace() throws {
         let part = String(repeating: "x", count: 180) + "\r"
         try replaceFile(lines: 60_000) { _ in String(repeating: part, count: 5) }
         let (_, source) = try openFile()
         source.scrollMappedFile(toLine: 30_000)
         XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == 30_000 }, "a drag: \(topLine(source) ?? -1)")
+        // Once the document height is known, a jump takes another way. TextKit's estimate puts the line at a
+        // fraction of a point here, and the view stops at the full point above it.
+        XCTAssertTrue(wait(60) { source.largeFileEditor?.scrollGeometry?.documentHeight != nil })
+        for line in [20_000, 30_000, 20_000, 30_000] {
+            source.scrollMappedFile(toLine: line)
+            XCTAssertTrue(wait { source.mappedScrollTarget == nil }, "a jump to \(line)")
+            XCTAssertEqual(topLine(source), line, "a jump with a known height")
+        }
         source.loadWindow(around: 40_000, keeping: 30_000)
-        XCTAssertTrue(wait { !source.isWindowSliding && source.mappedScrollTarget == nil })
+        XCTAssertTrue(wait(60) { !source.isWindowSliding && source.mappedScrollTarget == nil })
         XCTAssertEqual(topLine(source), 30_000, "a load during a scroll")
         XCTAssertEqual(source.topMappedLine(atOffset: Int.max), try XCTUnwrap(source.windowedLoadedRange).upperBound - 1)
     }
@@ -319,6 +328,21 @@ final class MappedFileMinimapTests: XCTestCase {
         XCTAssertTrue(wait { source.windowedDocument == nil }, "precondition: the switch")
         XCTAssertFalse(wait(2) { source.windowedLoadedRange != nil })
         XCTAssertEqual(source.largeFileEditor?.editorView.string, text)
+    }
+
+    /// Go to Line checks for a second that the caret's row is in view, and puts a row that is cut in the
+    /// middle. The row stands at the top edge, at a fraction of a point.
+    @MainActor
+    func test_goToLine_leavesTheLineAtTheTop() throws {
+        let part = String(repeating: "x", count: 180) + "\r"
+        try replaceFile(lines: 60_000) { _ in String(repeating: part, count: 5) }
+        let (_, source) = try openFile()
+        XCTAssertTrue(wait(60) { source.largeFileEditor?.scrollGeometry?.documentHeight != nil })
+        for line in [20_000, 30_000, 25_000] {
+            source.jumpTo(line: line + 1)  // counts from 1
+            XCTAssertTrue(wait { source.mappedScrollTarget == nil && topLine(source) == line }, "\(topLine(source) ?? -1)")
+            XCTAssertFalse(wait(2.5) { topLine(source) != line }, "moved to \(topLine(source) ?? -1)")
+        }
     }
 
     func test_dragDuringGoToLine_wins() throws {
